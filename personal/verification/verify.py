@@ -199,7 +199,11 @@ class Device:
             profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
             expected = sorted(p.name for p in (ROOT / "personal/chromecast-space/wallpapers").glob("*.jpg"))
             require(sorted(profile["wallpapers"]) == expected, "Chromecast wallpaper inventory differs from project assets")
-            self.checks.append("Font, weekly, backup menus, system information refresh and wallpaper inventory available")
+            self.open_row("/personalVideoChoice")
+            self.wait_screen("VideoSettingsActivity")
+            self.shot("video-settings")
+            self.key("KEYCODE_BACK")
+            self.checks.append("Font, weekly, backup, local video menus, system information refresh and wallpaper inventory available")
         else:
             tree = self.open_row("/remoteKeysChoice")
             require(len([n for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]) == 6,
@@ -252,18 +256,18 @@ class Device:
         require(journal["model"] == self.target["model"] and journal["mode"] in MODES, "Invalid test recovery journal")
         print("Restoring the original wallpaper choice", flush=True)
         if "theme" in journal:
-            self.choose_sony_theme(journal["theme"])
+            self.choose_library_theme(journal["theme"])
         state = self.choose_mode(journal["mode"])
         require(state["motion"]["saved_mode"] == journal["mode"], "Original depth mode was not restored")
         self.pending.unlink()
 
-    def sony_library(self):
+    def theme_library(self):
         self.open_row("/personalThemesChoice")
         self.wait_screen("ThemeLibraryActivity")
         return self.tree()
 
-    def choose_sony_theme(self, index):
-        tree = self.sony_library()
+    def choose_library_theme(self, index):
+        tree = self.theme_library()
         label = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeActive"))
         active = label.split(" · ", 1)[-1]
         current = int(active.split()[0]) if active.split()[0].isdigit() else 0
@@ -278,8 +282,8 @@ class Device:
         self.wait_screen(self.target["home"])
         return name, self.settled()
 
-    def check_sony_library(self, before):
-        tree = self.sony_library()
+    def check_theme_library(self, before):
+        tree = self.theme_library()
         label = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeActive"))
         active = label.split(" · ", 1)[-1]
         original = int(active.split()[0]) if active.split()[0].isdigit() else 0
@@ -290,8 +294,8 @@ class Device:
         try:
             # The first catalog item has photographs; Onyx has none. The final row verifies the full list is reachable.
             for index, expected, has_photo in [(1, "midnight-glass", True), (3, "onyx", False), (33, "weeb", True)]:
-                name, state = self.choose_sony_theme(index)
-                require(name == expected, "Unexpected Sony theme at catalog index " + str(index))
+                name, state = self.choose_library_theme(index)
+                require(name == expected, "Unexpected theme at catalog index " + str(index))
                 require(state["motion"]["image_ready"] == has_photo, "Unexpected wallpaper availability in " + expected)
                 require(state["order_fingerprint"] == before["order_fingerprint"], "Theme changed saved App order")
                 require(state["motion"]["saved_mode"] == before["motion"]["saved_mode"], "Theme changed saved depth")
@@ -299,7 +303,7 @@ class Device:
         finally:
             self.recover()
         same_settings(before, self.home())
-        self.checks.append("Sony theme gallery reaches the last pack, applies photo and color-only packs, and restores the prior selection")
+        self.checks.append("Theme gallery reaches the last pack, applies photo and color-only packs, and restores the prior selection")
 
     def check_planet(self):
         near = self.choose_mode("planet")["motion"]
@@ -382,8 +386,7 @@ class Device:
         self.shot("settings")
         self.checks.append("D-pad settings entry and animation paused while Home hidden")
         self.feature_menus()
-        if self.name == "sony":
-            self.check_sony_library(before)
+        self.check_theme_library(before)
         original = before["motion"]["saved_mode"]
         write_json(self.pending, {"model": self.target["model"], "mode": original})
         try:

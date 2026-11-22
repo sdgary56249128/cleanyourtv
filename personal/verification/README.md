@@ -53,4 +53,4 @@ bash personal/verification/verify.sh --skip-build --skip-host-tests
 
 2026-11-21：Sony 3.6-video（21）通過實機驗證，還原原先的景深設定。Chromecast 3.6-personal（20）已在 Mac 通過單元測試、lint 與建置，本次僅部署 Sony。
 
-Sony 自動驗證也會從主題庫套用多圖主題、純配色主題及最後一項，核對原來的設定和 App 排序是否能還原。
+兩台的自動驗證也會從主題庫套用多圖主題、純配色主題及最後一項，核對原來的設定和 App 排序是否能還原。

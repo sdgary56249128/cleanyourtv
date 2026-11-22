@@ -24,13 +24,8 @@ public final class VideoLauncherSettingsActivity extends LauncherSettingsActivit
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, (int) (52 * density));
         layout.topMargin = (int) (10 * density);
         rows.addView(choice, rows.indexOfChild(findViewById(R.id.sceneChoices)) + 1, layout);
-        TextView themes = new TextView(this, null, 0, R.style.SettingsRow);
-        themes.setId(R.id.personalThemesChoice);
-        themes.setText(R.string.sony_library_title);
-        themes.setOnClickListener(v -> startActivityForResult(new Intent(this, ThemeLibraryActivity.class), PICK_THEME));
-        rows.addView(themes, 0, new LinearLayout.LayoutParams(layout));
+        ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
         DepthSettings.add(this, rows, rows.indexOfChild(choice) + 1);
-        themes.requestFocus();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

@@ -1,6 +1,7 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
@@ -9,6 +10,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.ImageView;
 import android.widget.ListView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
@@ -31,9 +33,21 @@ public final class ThemeLibraryActivity extends Activity {
     private TextView name, detail;
     private List<ThemeLibrary.Entry> entries;
 
+    static void addEntry(Activity page, LinearLayout rows, int request) {
+        TextView row = new TextView(page, null, 0, R.style.SettingsRow);
+        row.setId(R.id.personalThemesChoice);
+        row.setText(R.string.theme_library_title);
+        row.setOnClickListener(v -> page.startActivityForResult(new Intent(page, ThemeLibraryActivity.class), request));
+        float density = page.getResources().getDisplayMetrics().density;
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, Math.round(52 * density));
+        layout.topMargin = Math.round(10 * density);
+        rows.addView(row, 0, layout);
+        row.requestFocus();
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setContentView(R.layout.sony_theme_library);
+        setContentView(R.layout.personal_theme_library);
         list = findViewById(R.id.themeList);
         image = findViewById(R.id.themeImage);
         name = findViewById(R.id.themeName);

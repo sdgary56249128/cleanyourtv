@@ -31,3 +31,27 @@ def catalog = tasks.register('themeLibraryAssets', Sync) {
 }
 android.sourceSets.main.assets.srcDir(output)
 tasks.named('preBuild').configure { dependsOn catalog }
+
+// Adapt the reference loader without changing the small reference APK.
+ext.addThemeLibrary = { File pkg ->
+    def patch = { File file, String before, String after ->
+        if (file.text.count(before) != 1) throw new GradleException('Theme library hook changed: ' + file.name)
+        file.text = file.text.replace(before, after)
+    }
+    def config = new File(pkg, 'Config.java')
+    def sync = 'if (mounted) syncThemeChoices(choices, dir, file);'
+    patch(config, sync, '')
+    def overlay = 'JSONObject json = readOverlay(ctx, file, mounted);'
+    patch(config, overlay, """if (mounted) syncThemeChoices(ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE), dir, file);
+    ${overlay}
+    File themeFolder = ThemeLibrary.activeDir(ctx);
+    if (themeFolder != null) {
+        json = ThemeLibrary.appearance(json, read(new File(themeFolder, FILE_NAME)));
+        dir = themeFolder;
+    }""")
+    patch(config, 'else if (!seen.equals(signature)) {', 'else if (!seen.equals(signature)) {\n            choices.edit().remove(ThemeLibrary.KEY).apply();')
+    patch(config, 'choices.getString(WALLPAPER_CHOICE_KEY, null)', 'choices.getString(ThemeLibrary.wallpaperKey(ctx), null)')
+    def settings = new File(pkg, 'LauncherSettingsActivity.java')
+    patch(settings, 'File dir = Config.dir(this);', 'File dir = ThemeLibrary.pictureDir(this);')
+    settings.text = settings.text.replace('Config.WALLPAPER_CHOICE_KEY', 'ThemeLibrary.wallpaperKey(this)')
+}

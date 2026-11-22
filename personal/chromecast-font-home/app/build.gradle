@@ -7,7 +7,7 @@ def generatedJava = layout.buildDirectory.dir('generated/reference/java')
 def generatedManifest = layout.buildDirectory.file('generated/personal/AndroidManifest.xml')
 
 tasks.register('referenceSources', Sync) {
-    inputs.file(rootProject.file('../shared-home/wifi-status.gradle'))
+    inputs.files(rootProject.file('../shared-home/wifi-status.gradle'), rootProject.file('../shared-home/theme-library.gradle'))
     from new File(reference, 'java')
     into generatedJava
     doLast {
@@ -31,6 +31,7 @@ tasks.register('referenceSources', Sync) {
                 ['WallpaperMood.select(rotation, moods,', 'WallpaperMood.select(weekly, moods,']
             ]
         ]
+        addThemeLibrary(new File(generatedJava.get().asFile, 'com/gathin/tvhome'))
         hideWifiName(new File(generatedJava.get().asFile, 'com/gathin/tvhome/MainActivity.java'))
         patches['HomeKeyService.java'] = [[
             '    static void reloadAppKeys() {',
@@ -86,6 +87,10 @@ tasks.register('personalManifest') {
                 'android:targetActivity': pair[1], 'android:exported': activity.attributes()['android:exported']])
             activity.'intent-filter'.toList().each { filter -> activity.remove(filter); alias.append(filter) }
         }
+        application.appendNode('activity', ['android:name': '.ThemeLibraryActivity', 'android:exported': 'false', 'android:screenOrientation': 'landscape'])
+        application.appendNode('activity', ['android:name': '.VideoSettingsActivity', 'android:exported': 'false', 'android:screenOrientation': 'landscape'])
+        application.appendNode('provider', ['android:name': '.VideoFileProvider', 'android:exported': 'true',
+            'android:authorities': 'com.gathin.tvhome.video', 'android:permission': 'android.permission.WRITE_SECURE_SETTINGS'])
         application.appendNode('activity', ['android:name': '.SystemInfoActivity', 'android:exported': 'false',
             'android:screenOrientation': 'landscape'])
         application.appendNode('provider', ['android:name': '.ProfileProvider', 'android:exported': 'true',
@@ -105,7 +110,7 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 22
+        versionCode 24
         versionName '3.6-personal'
     }
     sourceSets {
@@ -137,3 +142,5 @@ dependencies {
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     testImplementation 'junit:junit:4.13.2'
 }
+
+apply from: rootProject.file('../shared-home/theme-library.gradle')

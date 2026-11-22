@@ -7,32 +7,13 @@ def launcher = rootProject.file('../../launcher/app/src/main')
 def generatedManifest = layout.buildDirectory.file('generated/personal/AndroidManifest.xml')
 def referenceJava = layout.buildDirectory.dir('generated/reference/java')
 tasks.register('personalSources', Sync) {
-    inputs.file(rootProject.file('../shared-home/wifi-status.gradle'))
+    inputs.files(rootProject.file('../shared-home/wifi-status.gradle'), rootProject.file('../shared-home/theme-library.gradle'))
     from new File(launcher, 'java')
     into referenceJava
     doLast {
         hideWifiName(new File(referenceJava.get().asFile, 'com/gathin/tvhome/MainActivity.java'))
         def pkg = new File(referenceJava.get().asFile, 'com/gathin/tvhome')
-        def patch = { File file, String before, String after ->
-            if (file.text.count(before) != 1) throw new GradleException('Theme library hook changed: ' + file.name)
-            file.text = file.text.replace(before, after)
-        }
-        def config = new File(pkg, 'Config.java')
-        def sync = 'if (mounted) syncThemeChoices(choices, dir, file);'
-        patch(config, sync, '')
-        def overlay = 'JSONObject json = readOverlay(ctx, file, mounted);'
-        patch(config, overlay, """if (mounted) syncThemeChoices(ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE), dir, file);
-        ${overlay}
-        File themeFolder = ThemeLibrary.activeDir(ctx);
-        if (themeFolder != null) {
-            json = ThemeLibrary.appearance(json, read(new File(themeFolder, FILE_NAME)));
-            dir = themeFolder;
-        }""")
-        patch(config, 'else if (!seen.equals(signature)) {', 'else if (!seen.equals(signature)) {\n            choices.edit().remove(ThemeLibrary.KEY).apply();')
-        patch(config, 'choices.getString(WALLPAPER_CHOICE_KEY, null)', 'choices.getString(ThemeLibrary.wallpaperKey(ctx), null)')
-        def settings = new File(pkg, 'LauncherSettingsActivity.java')
-        patch(settings, 'File dir = Config.dir(this);', 'File dir = ThemeLibrary.pictureDir(this);')
-        settings.text = settings.text.replace('Config.WALLPAPER_CHOICE_KEY', 'ThemeLibrary.wallpaperKey(this)')
+        addThemeLibrary(pkg)
         // Keep the public HomeKeyService component name while wrapping only the personal build's key events.
         def original = new File(referenceJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java')
         def renamed = new File(original.parentFile, 'ReferenceHomeKeyService.java')
@@ -100,4 +81,4 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 
-apply from: rootProject.file('theme-library.gradle')
+apply from: rootProject.file('../shared-home/theme-library.gradle')

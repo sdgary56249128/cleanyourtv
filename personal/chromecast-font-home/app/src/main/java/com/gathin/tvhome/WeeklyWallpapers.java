@@ -23,7 +23,7 @@ final class WeeklyWallpapers {
     }
 
     static List<File> select(Context context, List<File> files) {
-        return select(files, mode(context), LocalDate.now());
+        return ThemeLibrary.activeDir(context) == null ? select(files, mode(context), LocalDate.now()) : files;
     }
 
     static List<File> select(List<File> files, String mode, LocalDate date) {

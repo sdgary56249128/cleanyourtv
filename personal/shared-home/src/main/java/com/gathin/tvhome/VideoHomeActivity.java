@@ -13,7 +13,7 @@ import java.io.File;
 import java.io.IOException;
 
 /** Personal opt-in video layer. The reference launcher continues to own navigation and still photos. */
-public final class VideoHomeActivity extends MainActivity implements TextureView.SurfaceTextureListener {
+public class VideoHomeActivity extends MainActivity implements TextureView.SurfaceTextureListener {
     private TextureView video;
     private View shade;
     private MediaPlayer player;

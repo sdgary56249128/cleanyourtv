@@ -4,7 +4,7 @@
     android:paddingTop="22dp" android:paddingBottom="18dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
         <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:text="@string/sony_library_title" android:textSize="29sp" android:textColor="#F5F6F7"/>
+            android:text="@string/theme_library_title" android:textSize="29sp" android:textColor="#F5F6F7"/>
         <TextView android:id="@+id/themeActive" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="#AFD4D2" android:textSize="16sp"/>
     </LinearLayout>

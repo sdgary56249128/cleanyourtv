@@ -10,6 +10,7 @@ import android.widget.TextView;
 
 /** Add a font picker and real typeface previews to the existing settings. */
 public final class FontSettingsActivity extends LauncherSettingsActivity {
+    private static final int PICK_THEME = 71;
     private TextView fontChoice;
 
     @Override protected void onCreate(Bundle state) {
@@ -26,7 +27,17 @@ public final class FontSettingsActivity extends LauncherSettingsActivity {
         addRow(rows, R.string.weekly_wallpapers, this::showWeeklyPicker);
         addRow(rows, R.string.system_info_title, () -> startActivity(new Intent(this, SystemInfoActivity.class)));
         addRow(rows, R.string.profile_title, this::showBackup);
+        addRow(rows, R.string.personal_video_title, () -> startActivity(new Intent(this, VideoSettingsActivity.class)));
+        ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
         DepthSettings.add(this, rows, rows.indexOfChild(findViewById(R.id.wallpaperChoice)));
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_THEME && result == RESULT_OK) {
+            setResult(RESULT_OK);
+            finish();
+        }
     }
 
     private void addRow(LinearLayout rows, int label, Runnable action) {
@@ -35,6 +46,7 @@ public final class FontSettingsActivity extends LauncherSettingsActivity {
         if (label == R.string.weekly_wallpapers) row.setId(R.id.personalWeeklyChoice);
         else if (label == R.string.system_info_title) row.setId(R.id.personalInfoChoice);
         else if (label == R.string.profile_title) row.setId(R.id.personalBackupChoice);
+        else if (label == R.string.personal_video_title) row.setId(R.id.personalVideoChoice);
         row.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,
                 Math.round(52 * getResources().getDisplayMetrics().density));
