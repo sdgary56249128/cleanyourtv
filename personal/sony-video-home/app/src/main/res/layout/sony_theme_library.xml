@@ -1,0 +1,26 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="#11151B" android:paddingStart="38dp" android:paddingEnd="38dp"
+    android:paddingTop="22dp" android:paddingBottom="18dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/sony_library_title" android:textSize="29sp" android:textColor="#F5F6F7"/>
+        <TextView android:id="@+id/themeActive" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#AFD4D2" android:textSize="16sp"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="14dp">
+        <ListView android:id="@+id/themeList" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="match_parent" android:divider="#25313B" android:dividerHeight="1dp"
+            android:listSelector="#36535C" android:fadeScrollbars="false"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="2" android:layout_height="match_parent"
+            android:orientation="vertical" android:layout_marginStart="24dp" android:gravity="center_vertical">
+            <ImageView android:id="@+id/themeImage" android:layout_width="match_parent" android:layout_height="0dp"
+                android:layout_weight="1" android:scaleType="fitCenter" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/themeName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#F5F6F7" android:textSize="24sp" android:layout_marginTop="8dp"/>
+            <TextView android:id="@+id/themeDetails" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#BBC7CD" android:textSize="16sp"/>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

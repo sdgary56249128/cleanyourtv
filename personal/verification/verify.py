@@ -251,9 +251,55 @@ class Device:
         journal = json.loads(self.pending.read_text())
         require(journal["model"] == self.target["model"] and journal["mode"] in MODES, "Invalid test recovery journal")
         print("Restoring the original wallpaper choice", flush=True)
+        if "theme" in journal:
+            self.choose_sony_theme(journal["theme"])
         state = self.choose_mode(journal["mode"])
         require(state["motion"]["saved_mode"] == journal["mode"], "Original depth mode was not restored")
         self.pending.unlink()
+
+    def sony_library(self):
+        self.open_row("/personalThemesChoice")
+        self.wait_screen("ThemeLibraryActivity")
+        return self.tree()
+
+    def choose_sony_theme(self, index):
+        tree = self.sony_library()
+        label = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeActive"))
+        active = label.split(" · ", 1)[-1]
+        current = int(active.split()[0]) if active.split()[0].isdigit() else 0
+        steps = abs(index - current)
+        if steps:
+            key = "KEYCODE_DPAD_DOWN" if index > current else "KEYCODE_DPAD_UP"
+            for _ in range(steps):
+                self.key(key)
+        tree = self.tree()
+        name = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeName"))
+        self.key("KEYCODE_DPAD_CENTER")
+        self.wait_screen(self.target["home"])
+        return name, self.settled()
+
+    def check_sony_library(self, before):
+        tree = self.sony_library()
+        label = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeActive"))
+        active = label.split(" · ", 1)[-1]
+        original = int(active.split()[0]) if active.split()[0].isdigit() else 0
+        self.shot("theme-library")
+        self.key("KEYCODE_BACK")
+        self.key("KEYCODE_BACK")
+        write_json(self.pending, {"model": self.target["model"], "mode": before["motion"]["saved_mode"], "theme": original})
+        try:
+            # The first catalog item has photographs; Onyx has none. The final row verifies the full list is reachable.
+            for index, expected, has_photo in [(1, "midnight-glass", True), (3, "onyx", False), (33, "weeb", True)]:
+                name, state = self.choose_sony_theme(index)
+                require(name == expected, "Unexpected Sony theme at catalog index " + str(index))
+                require(state["motion"]["image_ready"] == has_photo, "Unexpected wallpaper availability in " + expected)
+                require(state["order_fingerprint"] == before["order_fingerprint"], "Theme changed saved App order")
+                require(state["motion"]["saved_mode"] == before["motion"]["saved_mode"], "Theme changed saved depth")
+                self.shot("theme-" + expected)
+        finally:
+            self.recover()
+        same_settings(before, self.home())
+        self.checks.append("Sony theme gallery reaches the last pack, applies photo and color-only packs, and restores the prior selection")
 
     def check_planet(self):
         near = self.choose_mode("planet")["motion"]
@@ -336,6 +382,8 @@ class Device:
         self.shot("settings")
         self.checks.append("D-pad settings entry and animation paused while Home hidden")
         self.feature_menus()
+        if self.name == "sony":
+            self.check_sony_library(before)
         original = before["motion"]["saved_mode"]
         write_json(self.pending, {"model": self.target["model"], "mode": original})
         try:

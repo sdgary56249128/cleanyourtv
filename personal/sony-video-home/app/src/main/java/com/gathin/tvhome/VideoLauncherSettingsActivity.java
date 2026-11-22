@@ -7,6 +7,8 @@ import android.widget.TextView;
 
 /** Add the personal video controls to the existing settings page. */
 public final class VideoLauncherSettingsActivity extends LauncherSettingsActivity {
+    private static final int PICK_THEME = 71;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         TextView remote = findViewById(R.id.remoteKeysChoice);
@@ -22,7 +24,21 @@ public final class VideoLauncherSettingsActivity extends LauncherSettingsActivit
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, (int) (52 * density));
         layout.topMargin = (int) (10 * density);
         rows.addView(choice, rows.indexOfChild(findViewById(R.id.sceneChoices)) + 1, layout);
+        TextView themes = new TextView(this, null, 0, R.style.SettingsRow);
+        themes.setId(R.id.personalThemesChoice);
+        themes.setText(R.string.sony_library_title);
+        themes.setOnClickListener(v -> startActivityForResult(new Intent(this, ThemeLibraryActivity.class), PICK_THEME));
+        rows.addView(themes, 0, new LinearLayout.LayoutParams(layout));
         DepthSettings.add(this, rows, rows.indexOfChild(choice) + 1);
+        themes.requestFocus();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK_THEME && result == RESULT_OK) {
+            setResult(RESULT_OK);
+            finish();
+        }
     }
 
     private void showRemoteSlots() {
