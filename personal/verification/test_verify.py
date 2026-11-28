@@ -22,11 +22,6 @@ class VerificationGuardsTest(unittest.TestCase):
         with self.assertRaises(RuntimeError): verify.check_identity("chromecast", "BRAVIA 4K VH22")
         with self.assertRaises(RuntimeError): verify.check_identity("sony", "BRAVIA 4K VH22", "other")
 
-    def test_edge_exposure_and_missing_layout_fail_verification(self):
-        verify.check_pose({"scale": 1.02, "translation_y": -8.64, "height": 1080})
-        with self.assertRaises(RuntimeError): verify.check_pose({"scale": 1.02, "translation_y": -20, "height": 1080})
-        with self.assertRaises(RuntimeError): verify.check_pose({"scale": 1.1, "translation_y": 0, "height": 0})
-
     def test_user_settings_or_order_changes_are_detected(self):
         before = {"settings_fingerprint": "prefs", "order_fingerprint": "order"}
         verify.same_settings(before, dict(before))
@@ -46,12 +41,12 @@ class VerificationGuardsTest(unittest.TestCase):
             device = object.__new__(verify.Device)
             device.pending = Path(folder) / "pending.json"
             device.target = verify.TARGETS["chromecast"]
-            verify.write_json(device.pending, {"model": "Chromecast", "mode": "off"})
-            def disconnected(mode): raise RuntimeError("Disconnected")
-            device.choose_mode = disconnected
+            verify.write_json(device.pending, {"model": "Chromecast", "theme": 0})
+            def disconnected(index): raise RuntimeError("Disconnected")
+            device.choose_library_theme = disconnected
             with self.assertRaises(RuntimeError): device.recover()
             self.assertTrue(device.pending.exists())
-            device.choose_mode = lambda mode: {"motion": {"saved_mode": mode}}
+            device.choose_library_theme = lambda index: ("original", {"theme": ""})
             device.recover()
             self.assertFalse(device.pending.exists())
 

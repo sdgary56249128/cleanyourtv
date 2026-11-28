@@ -14,15 +14,13 @@ tasks.register('personalSources', Sync) {
         hideWifiName(new File(referenceJava.get().asFile, 'com/gathin/tvhome/MainActivity.java'))
         def pkg = new File(referenceJava.get().asFile, 'com/gathin/tvhome')
         addThemeLibrary(pkg)
+        recognizePersonalHome(new File(referenceJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java'), 'VideoHomeActivity')
         // Keep the public HomeKeyService component name while wrapping only the personal build's key events.
         def original = new File(referenceJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java')
         def renamed = new File(original.parentFile, 'ReferenceHomeKeyService.java')
         renamed.text = original.text.replaceAll('\\bHomeKeyService\\b', 'ReferenceHomeKeyService')
         original.delete()
-        def wallpaper = new File(referenceJava.get().asFile, 'com/gathin/tvhome/WallpaperPlayer.java')
-        def hook = 'image = new ImageView(context);'
-        if (wallpaper.text.count(hook) != 1) throw new GradleException('Personal wallpaper hook changed')
-        wallpaper.text = wallpaper.text.replace(hook, hook + '\n        image.setTag("personal.wallpaper");')
+
     }
 }
 tasks.register('personalManifest') {
@@ -56,7 +54,7 @@ tasks.register('personalManifest') {
 android {
     namespace 'com.gathin.tvhome'
     compileSdk 34
-    defaultConfig { applicationId 'com.gathin.tvhome'; minSdk 26; targetSdk 34; versionCode 24; versionName '3.6-video' }
+    defaultConfig { applicationId 'com.gathin.tvhome'; minSdk 26; targetSdk 34; versionCode 25; versionName '3.6-video' }
     sourceSets.main {
         java.srcDir referenceJava
         java.srcDir rootProject.file('../shared-home/src/main/java')

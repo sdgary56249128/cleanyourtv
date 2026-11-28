@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "com.gathin.tvhome"
@@ -19,7 +20,6 @@ TARGETS = {
     "chromecast": {"project": "chromecast-font-home", "model": "Chromecast", "home": "FontHomeActivity", "settings": "FontSettingsActivity"},
     "sony": {"project": "sony-video-home", "model": "BRAVIA 4K VH22", "sku": "KM-55X85L", "home": "VideoHomeActivity", "settings": "VideoLauncherSettingsActivity"},
 }
-MODES = ["default", "off", "subtle", "standard", "planet"]
 
 
 def require(condition, message):
@@ -53,15 +53,6 @@ def installed_apk_path(output):
     path = output.splitlines()[0].removeprefix("package:")
     require(re.fullmatch(r"/data/app/[A-Za-z0-9_./=+~\-]+\.apk", path) is not None, "Unexpected APK path")
     return path
-
-
-def check_pose(motion):
-    scale, y, height = motion["scale"], motion["translation_y"], motion["height"]
-    require(1 <= scale <= 1.101, "Unexpected background scale")
-    require(height > 0, "Home was not laid out")
-    require(abs(y) <= (scale - 1) * height / 2 + .05, "Wallpaper can expose an uncovered edge")
-
-
 
 
 def configured_device(config, name):
@@ -112,17 +103,6 @@ class Device:
         require(state.get("schema") == 1 and state.get("model") == self.target["model"], "Unexpected diagnostics schema or model")
         return state
 
-    def settled(self, active=True):
-        deadline = time.monotonic() + 18
-        while time.monotonic() < deadline:
-            state = self.state()
-            motion = state["motion"]
-            if motion["active"] == active and not motion.get("animating", False):
-                if not active or motion.get("item_count", 0) > 0:
-                    return state
-            time.sleep(.2)
-        raise RuntimeError("Home motion did not settle")
-
     def focus(self):
         text = self.shell("dumpsys window")
         return "\n".join(line for line in text.splitlines() if "mCurrentFocus=" in line)
@@ -141,7 +121,7 @@ class Device:
     def home(self):
         self.shell("am start -W -n " + PACKAGE + "/.MainActivity -a android.intent.action.MAIN -c android.intent.category.HOME")
         self.wait_screen(self.target["home"])
-        return self.settled()
+        return self.state()
 
     def tree(self):
         remote = "/data/local/tmp/cyt-verification-ui.xml"
@@ -168,7 +148,6 @@ class Device:
         else:
             self.shell("am start -W -n " + PACKAGE + "/.MainActivity -a com.gathin.tvhome.action.LAUNCHER_SETTINGS")
         self.wait_screen(self.target["settings"])
-        require(not self.settled(False)["motion"].get("animating", False), "Animation continued in settings")
 
     def open_row(self, suffix):
         self.open_settings()
@@ -216,49 +195,13 @@ class Device:
             self.key("KEYCODE_BACK")
             self.checks.append("Sony six-button and local video settings available without changing them")
 
-    def depth_picker(self):
-        self.open_settings()
-        for _ in range(45):
-            if self.selected(self.tree(), "/personalDepthChoice"): break
-            self.key("KEYCODE_DPAD_DOWN")
-        else: raise RuntimeError("Wallpaper depth row not reachable with D-pad")
-        self.key("KEYCODE_DPAD_CENTER")
-        tree = self.tree()
-        rows = [n for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]
-        require(len(rows) == len(MODES), "Depth picker does not expose every mode")
-        return tree
-
-    def choose_mode(self, mode):
-        require(mode in MODES, "Invalid depth mode")
-        tree = self.depth_picker()
-        for _ in range(8):
-            selected = self.selected(tree, "/text1")
-            rows = [n.attrib for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]
-            if not selected:
-                self.key("KEYCODE_DPAD_DOWN")
-                tree = self.tree()
-                continue
-            index = next(i for i, row in enumerate(rows) if row["text"] == selected[0]["text"])
-            target = MODES.index(mode)
-            if index == target:
-                self.key("KEYCODE_DPAD_CENTER")
-                self.wait_screen(self.target["settings"])
-                self.key("KEYCODE_BACK")
-                self.wait_screen(self.target["home"])
-                return self.settled()
-            self.key("KEYCODE_DPAD_DOWN" if index < target else "KEYCODE_DPAD_UP")
-            tree = self.tree()
-        raise RuntimeError("Could not select depth mode")
-
     def recover(self):
         if not self.pending.exists(): return
         journal = json.loads(self.pending.read_text())
-        require(journal["model"] == self.target["model"] and journal["mode"] in MODES, "Invalid test recovery journal")
-        print("Restoring the original wallpaper choice", flush=True)
+        require(journal["model"] == self.target["model"], "Invalid test recovery journal")
         if "theme" in journal:
+            print("Restoring the original theme", flush=True)
             self.choose_library_theme(journal["theme"])
-        state = self.choose_mode(journal["mode"])
-        require(state["motion"]["saved_mode"] == journal["mode"], "Original depth mode was not restored")
         self.pending.unlink()
 
     def theme_library(self):
@@ -280,7 +223,14 @@ class Device:
         name = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeName"))
         self.key("KEYCODE_DPAD_CENTER")
         self.wait_screen(self.target["home"])
-        return name, self.settled()
+        deadline = time.monotonic() + 15
+        expected = name if index else ""
+        while time.monotonic() < deadline:
+            state = self.state()
+            if state["theme"] == expected:
+                return name, state
+            time.sleep(.2)
+        raise RuntimeError("Selected theme did not become active: " + name)
 
     def check_theme_library(self, before):
         tree = self.theme_library()
@@ -290,44 +240,19 @@ class Device:
         self.shot("theme-library")
         self.key("KEYCODE_BACK")
         self.key("KEYCODE_BACK")
-        write_json(self.pending, {"model": self.target["model"], "mode": before["motion"]["saved_mode"], "theme": original})
+        write_json(self.pending, {"model": self.target["model"], "theme": original})
         try:
             # The first catalog item has photographs; Onyx has none. The final row verifies the full list is reachable.
             for index, expected, has_photo in [(1, "midnight-glass", True), (3, "onyx", False), (33, "weeb", True)]:
                 name, state = self.choose_library_theme(index)
                 require(name == expected, "Unexpected theme at catalog index " + str(index))
-                require(state["motion"]["image_ready"] == has_photo, "Unexpected wallpaper availability in " + expected)
+                require((state["wallpapers"] > 0) == has_photo, "Unexpected wallpaper availability in " + expected)
                 require(state["order_fingerprint"] == before["order_fingerprint"], "Theme changed saved App order")
-                require(state["motion"]["saved_mode"] == before["motion"]["saved_mode"], "Theme changed saved depth")
                 self.shot("theme-" + expected)
         finally:
             self.recover()
         same_settings(before, self.home())
         self.checks.append("Theme gallery reaches the last pack, applies photo and color-only packs, and restores the prior selection")
-
-    def check_planet(self):
-        near = self.choose_mode("planet")["motion"]
-        require(near["progress"] == 0 and near["focus_position"] >= 0, "Expected the top row at the start of the flyby")
-        planet = near["planet"]
-        require(planet["visible"] and planet["size_px"] > 2 * near["height"], "Missing close planet")
-        self.shot("planet-near")
-        self.key("KEYCODE_DPAD_DOWN")
-        far = self.settled()["motion"]
-        distant = far["planet"]
-        require(far["progress"] == 1 and far["focus_position"] >= far["columns"], "First Down did not depart")
-        require(distant["center_x"] - distant["size_px"] > far["width"] and not distant["visible"],
-                "Planet did not completely exit the screen")
-        require(far["frames"] - near["frames"] >= 3 and distant["rotation"] != planet["rotation"],
-                "Planet skipped the animated path")
-        require(near["scale"] == far["scale"] == 1 and near["translation_y"] == far["translation_y"] == 0,
-                "Planet moved the landscape")
-        self.shot("planet-away")
-        require(self.settled()["motion"]["frames"] == far["frames"], "Flight continued while parked")
-        self.key("KEYCODE_DPAD_UP")
-        returned = self.settled()["motion"]
-        require(returned["planet"] == planet, "Top-row return did not restore the close pass")
-        self.checks.append("Planet flies completely out on the first Down and returns on Up over a stationary landscape")
-        return {"near": near, "far": far, "returned": returned}
 
     def backup(self):
         backup = ROOT / "backup" / self.output.parent.name / self.name
@@ -376,69 +301,19 @@ class Device:
         self.shell("input keyevent KEYCODE_WAKEUP")
         self.home()
         self.recover()
-        before = self.settled()
-        require(before["motion"].get("image_ready"), "No wallpaper image to exercise")
+        before = self.state()
         theme = self.shell("content read --uri content://com.gathin.tvhome.theme/config.json")
         disabled = self.shell("pm list packages -d")
         user = self.shell("am get-current-user")
         helpers = self.maintenance.components(self.shell("settings --user " + user + " get secure enabled_accessibility_services"))
         self.open_settings(through_remote=True)
         self.shot("settings")
-        self.checks.append("D-pad settings entry and animation paused while Home hidden")
+        settings = self.tree()
+        require(not any(n.get("resource-id", "").endswith("/personalDepthChoice") for n in settings.iter("node")),
+                "Retired wallpaper settings still visible")
+        self.checks.append("D-pad settings entry available and retired wallpaper settings absent")
         self.feature_menus()
         self.check_theme_library(before)
-        original = before["motion"]["saved_mode"]
-        write_json(self.pending, {"model": self.target["model"], "mode": original})
-        try:
-            state = self.choose_mode("standard")
-            require(state["motion"]["effective_mode"] != "off", "Reduced motion or animations are disabled; enable them before testing depth")
-            near = self.home()["motion"]
-            require(near["progress"] < .01, "Home did not return to the first row")
-            check_pose(near)
-            self.shot("home-near")
-            for _ in range(35):
-                self.key("KEYCODE_DPAD_DOWN")
-                far = self.settled()["motion"]
-                if far["progress"] >= .99: break
-            else: raise RuntimeError("Could not reach the last grid row")
-            check_pose(far)
-            require(far["scale"] < near["scale"] - .04, "Down navigation did not move the wallpaper away")
-            require(far["translation_y"] < near["translation_y"], "Wallpaper did not follow vertical navigation")
-            self.shot("home-far")
-            frames = far["frames"]
-            time.sleep(2)
-            idle = self.settled()["motion"]
-            require(idle["frames"] == frames and not idle["animating"], "Wallpaper keeps animating while idle")
-            self.checks.append("Last row zooms out, stays covered and stops animating when idle")
-            for _ in range(35):
-                self.key("KEYCODE_DPAD_UP")
-                back = self.settled()["motion"]
-                if back["progress"] < .01: break
-            else: raise RuntimeError("Could not return to the top row")
-            require(abs(back["scale"] - near["scale"]) < .002, "Up navigation did not return to the original camera scale")
-            self.checks.append("Up navigation brings wallpaper close again")
-            if min(back["columns"], back["item_count"]) > 1:
-                pos = back["focus_position"]
-                require(0 <= pos < back["columns"], "First grid row did not receive focus")
-                self.key("KEYCODE_DPAD_LEFT" if pos else "KEYCODE_DPAD_RIGHT")
-                adjacent = self.settled()["motion"]
-                require(adjacent["focus_position"] == (pos - 1 if pos else 1), "Adjacent tile did not receive focus")
-                require(adjacent["progress"] == back["progress"] and adjacent["frames"] == back["frames"],
-                        "Same-row navigation unnecessarily transformed the wallpaper")
-                self.checks.append("Moving one tile within a row produced zero wallpaper transform updates")
-            flight = self.check_planet()
-            off = self.choose_mode("off")["motion"]
-            require("planet" not in off, "Planet layer survived the mode switch")
-            require(abs(off["scale"] - 1) < .001 and abs(off["translation_y"]) < .001, "Off mode is not a still, uncropped wallpaper")
-            self.key("KEYCODE_DPAD_DOWN")
-            off_after = self.settled()["motion"]
-            require(off_after["scale"] == 1 and off_after["translation_y"] == 0, "Off mode moves during navigation")
-            self.checks.append("Off mode disables both zoom and parallax")
-            self.measurements = {"near": near, "far": far, "idle": idle, "back": back, "off": off_after,
-                                 "planet": flight}
-        finally:
-            # Leave the journal in place if the transport disappears; the next run restores first.
-            self.recover()
         after = self.home()
         same_settings(before, after)
         require(self.shell("content read --uri content://com.gathin.tvhome.theme/config.json") == theme, "Test changed the theme")
@@ -448,12 +323,12 @@ class Device:
         bound = self.maintenance.bound_services(self.shell("dumpsys activity services " + PACKAGE), int(user))
         require({key for key in helpers if key.startswith(PACKAGE + "/")} <= bound, "Home key helper is not bound")
         self.shot("home-restored")
-        self.checks.append("Original depth choice, settings, order, theme, disabled apps and key helpers preserved")
+        self.checks.append("Original settings, order, theme, disabled apps and key helpers preserved")
         return {"status": "passed", "version_code": after["version_code"], "checks": self.checks,
-                "measurements": self.measurements, "restored_mode": after["motion"]["saved_mode"]}
+                "theme": after["theme"]}
 
 
-def worker(name, output, install):
+def worker(name, output, install, theme=None):
     result = {"status": "failed"}
     device = None
     try:
@@ -469,7 +344,20 @@ def worker(name, output, install):
             require(install, "Installed APK is stale; rerun with --install to back up and install the tested build")
             backup = device.install(apk)
         require(device.state()["version_code"] == expected_version(name), "Installed version does not match source")
-        result = device.verify()
+        verified = device.verify()
+        if theme:
+            with ZipFile(apk) as archive:
+                catalog = json.loads(archive.read("assets/library/index.json"))
+            selected = next((i for i, item in enumerate(catalog, 1) if item["id"] == theme), None)
+            require(selected is not None, "Theme not found in packaged catalog")
+            before = device.state()
+            _, applied = device.choose_library_theme(selected)
+            require(applied["theme"] == theme, "Requested theme did not apply")
+            require(before["order_fingerprint"] == applied["order_fingerprint"], "Theme changed saved App order")
+            verified.update(theme=theme, wallpapers=applied["wallpapers"],
+                            rotation_minutes=applied["rotation_minutes"], rotation_order=applied["rotation_order"])
+            device.shot("selected-theme")
+        result = verified
         if backup: result["backup"] = backup
     except Exception as error:
         result["error"] = str(error)
@@ -499,10 +387,11 @@ def main():
     parser.add_argument("--skip-build", action="store_true", help="reuse local APKs; device checks still require the exact installed APK")
     parser.add_argument("--skip-host-tests", action="store_true", help="skip repository and profile Python tests")
     parser.add_argument("--install", action="store_true", help="back up and install a stale APK before device checks")
+    parser.add_argument("--theme", help="apply this bundled theme after device verification")
     parser.add_argument("--worker", choices=TARGETS, help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.worker: return worker(args.worker, args.output, args.install)
+    if args.worker: return worker(args.worker, args.output, args.install, args.theme)
     selected = list(TARGETS) if args.device == "all" else [args.device]
     stamp = "verification-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     output = ROOT / "work/verification" / stamp
@@ -539,6 +428,7 @@ def main():
                 device_env.pop("TV_PORT", None)
                 child = [sys.executable, "-I", str(Path(__file__).resolve()), "--worker", name, "--output", str(output / name)]
                 if args.install: child.append("--install")
+                if args.theme: child.extend(["--theme", args.theme])
                 try: command(output / (name + "-device.log"), child, device_env)
                 except RuntimeError:
                     report["hardware"][name] = json.loads((output / name / "result.json").read_text()) if (output / name / "result.json").exists() else {"status": "failed", "error": "Worker failed; see device log"}

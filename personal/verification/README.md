@@ -28,11 +28,11 @@ Chromecast 的 devices.chromecast 可額外填 mdns_name，值為 adb mdns servi
 
 腳本也會確認 Chromecast 字體／每週壁紙／備份選單、系統資訊刷新及 20 張素材清單，或 Sony 六鍵／本機影片設定頁。這些選單的檢查不更改原設定。
 
-腳本使用 D-pad 導覽設定入口與「景深壁紙」選單，驗證首頁隱藏後停止動畫、往下縮小拉遠、往上回復、圖片邊緣完整覆蓋、停留時沒有景深動畫更新、關閉功能後保持原圖，以及測試後原有設定、排序、主題、停用清單與輔助服務保存。它會暫時切換景深設定，最後還原原選項。「星球飛掠」會檢查頂列特寫、一次下移後完全飛出、動畫中有多個畫格、原圖不移動、回到頂列復位，以及切換到關閉時移除圖層。若中途斷線，work/tv-verification-pending 保留還原紀錄，下次連上先恢復；報告會標示待還原。
+腳本驗證以 D-pad 進入設定、從主題庫套用多圖主題、純配色主題及最後一項，並核對原來的主題、設定、App 排序、停用清單與輔助服務。若中途斷線，work/tv-verification-pending 保留還原紀錄，下次連上先恢復。
 
 會將電視喚醒並切到首頁，結束時停在首頁。測試不按電源、音量或影音 App 快捷鍵，也不啟動影音播放。實體按鍵、語音收音、實際聲音、CEC 及廠商 HDMI 行為仍需人工驗證，不能用注入按鍵宣稱通過。
 
-結果在 work/verification/verification-*/result.json，包含兩台個別結果、縮放數值、檢查項目、完整建置／測試日誌及前後畫面；work/verification-latest.txt 指向最近一次。失敗不會標為通過。截圖可能包含 Wi-Fi 名稱與位置，請只留本機。
+結果在 work/verification/verification-*/result.json，包含兩台個別結果、檢查項目、完整建置／測試日誌及前後畫面；work/verification-latest.txt 指向最近一次。失敗不會標為通過。截圖可能包含 Wi-Fi 名稱與位置，請只留本機。
 
 ## 常用選項
 
@@ -47,10 +47,8 @@ bash personal/verification/verify.sh --device all --offline
 bash personal/verification/verify.sh --skip-build --skip-host-tests
 ```
 
-兩台各有獨立程序與目標參數。型號不符、未授權、連線中斷、舊 APK、沒有壁紙或無法進入多列 App 網格都會報錯；關閉系統動畫／減少動態效果時，景深測試也會明確報錯，不會更改該設定。手動停用的景深選項可以暫時測試後還原。
+兩台各有獨立程序與目標參數。型號不符、未授權、連線中斷或 APK 不符時會報錯。若要在驗證完成後讓兩台採用同一套主題，執行：
 
-3.5 系列的 Chromecast（versionCode 18）與 Sony（versionCode 19）皆已通過實機驗證。3.6 新增同列導覽檢查：焦點確實移到相鄰 App 時，景深圖層更新次數應維持不變。
-
-2026-11-21：Sony 3.6-video（21）通過實機驗證，還原原先的景深設定。Chromecast 3.6-personal（20）已在 Mac 通過單元測試、lint 與建置，本次僅部署 Sony。
-
-兩台的自動驗證也會從主題庫套用多圖主題、純配色主題及最後一項，核對原來的設定和 App 排序是否能還原。
+```bash
+bash personal/verification/verify.sh --device all --install --theme nature-calm
+```

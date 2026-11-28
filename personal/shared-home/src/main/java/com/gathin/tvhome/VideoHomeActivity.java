@@ -3,7 +3,6 @@ package com.gathin.tvhome;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
-import android.os.Bundle;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
@@ -19,13 +18,6 @@ public class VideoHomeActivity extends MainActivity implements TextureView.Surfa
     private MediaPlayer player;
     private Surface surface;
     private boolean resumed;
-    private WallpaperDepth depth;
-
-    @Override protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        FrameLayout root = findViewById(R.id.root);
-        depth = new WallpaperDepth(this, root, findViewById(R.id.grid));
-    }
 
     private void createVideoLayer() {
         FrameLayout root = findViewById(R.id.root);
@@ -40,15 +32,13 @@ public class VideoHomeActivity extends MainActivity implements TextureView.Surfa
         shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         shade.setVisibility(View.GONE);
         root.addView(shade, 2, new FrameLayout.LayoutParams(-1, -1));
-        depth.attachVideo(video);
     }
 
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        if (depth != null) depth.start();
         boolean enabled = getSharedPreferences("video_background", MODE_PRIVATE).getBoolean("enabled", false);
-        if (!enabled || depth.usesPlanet()) return; // The flyby reveals the photo when the planet leaves.
+        if (!enabled) return;
         File file = VideoSettingsActivity.videoFile(this);
         if (file.isFile() && file.length() > 0) {
             if (video == null) createVideoLayer();
@@ -115,11 +105,10 @@ public class VideoHomeActivity extends MainActivity implements TextureView.Surfa
 
     @Override protected void onPause() {
         resumed = false;
-        if (depth != null) depth.stop();
         hideVideo();
         super.onPause();
     }
-    @Override protected void onDestroy() { if (depth != null) depth.close(); releasePlayer(); super.onDestroy(); }
+    @Override protected void onDestroy() { releasePlayer(); super.onDestroy(); }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture t, int w, int h) { play(t); }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t, int w, int h) {
         if (player != null) crop(player.getVideoWidth(), player.getVideoHeight());

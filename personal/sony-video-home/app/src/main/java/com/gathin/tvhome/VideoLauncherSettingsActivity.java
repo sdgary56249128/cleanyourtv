@@ -25,7 +25,6 @@ public final class VideoLauncherSettingsActivity extends LauncherSettingsActivit
         layout.topMargin = (int) (10 * density);
         rows.addView(choice, rows.indexOfChild(findViewById(R.id.sceneChoices)) + 1, layout);
         ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
-        DepthSettings.add(this, rows, rows.indexOfChild(choice) + 1);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {

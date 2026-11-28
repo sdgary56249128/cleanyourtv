@@ -19,7 +19,6 @@ tasks.register('referenceSources', Sync) {
         // Reuse the shared wallpaper players and their existing minute ticks.
         def patches = [
             'WallpaperPlayer.java': [
-                ['image = new ImageView(context);', 'image = new ImageView(context);\n        image.setTag("personal.wallpaper");'],
                 ['if (moods.isEmpty()) return files;', 'List<File> weekly = WeeklyWallpapers.select(root.getContext(), files);\n        if (moods.isEmpty()) return weekly;'],
                 ['WallpaperMood.select(files, moods,', 'WallpaperMood.select(weekly, moods,']
             ],
@@ -32,6 +31,7 @@ tasks.register('referenceSources', Sync) {
             ]
         ]
         addThemeLibrary(new File(generatedJava.get().asFile, 'com/gathin/tvhome'))
+        recognizePersonalHome(new File(generatedJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java'), 'FontHomeActivity')
         hideWifiName(new File(generatedJava.get().asFile, 'com/gathin/tvhome/MainActivity.java'))
         patches['HomeKeyService.java'] = [[
             '    static void reloadAppKeys() {',
@@ -110,7 +110,7 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 24
+        versionCode 25
         versionName '3.6-personal'
     }
     sourceSets {

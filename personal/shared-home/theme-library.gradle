@@ -55,3 +55,11 @@ ext.addThemeLibrary = { File pkg ->
     patch(settings, 'File dir = Config.dir(this);', 'File dir = ThemeLibrary.pictureDir(this);')
     settings.text = settings.text.replace('Config.WALLPAPER_CHOICE_KEY', 'ThemeLibrary.wallpaperKey(this)')
 }
+
+// The upstream stock Home retry must also recognize each personal Home activity.
+ext.recognizePersonalHome = { File source, String activity ->
+    def hook = '&& MainActivity.class.getName().contentEquals(cls);'
+    if (source.text.count(hook) != 1) throw new GradleException('Stock Home redirect hook changed')
+    source.text = source.text.replace(hook, "&& (MainActivity.class.getName().contentEquals(cls)\n" +
+            "                    || ${activity}.class.getName().contentEquals(cls));")
+}

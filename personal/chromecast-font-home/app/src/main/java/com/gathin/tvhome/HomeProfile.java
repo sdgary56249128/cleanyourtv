@@ -35,7 +35,9 @@ final class HomeProfile {
     private static final Set<String> BOOLEANS = new HashSet<>(Arrays.asList("animations", "advanced_effects"));
     private static final Set<String> STRINGS = new HashSet<>(Arrays.asList(
             "clock_format", "wallpaper_choice", "wallpaper_order", "open_on_start", "personal_home_font",
-            WeeklyWallpapers.KEY, DepthSettings.KEY));
+            WeeklyWallpapers.KEY));
+    // Profiles exported before version 25 may carry this retired preference.
+    private static final String LEGACY_DEPTH = "wallpaper_depth";
 
     private HomeProfile() {}
 
@@ -91,7 +93,7 @@ final class HomeProfile {
         JSONObject prefs = profile.getJSONObject("preferences");
         for (String key : keys(prefs)) {
             Object value = prefs.get(key);
-            boolean valid = allowed(key);
+            boolean valid = allowed(key) || LEGACY_DEPTH.equals(key);
             if (NUMBERS.contains(key)) valid &= value instanceof Integer && (Integer) value >= -1 && (Integer) value <= 1440;
             else if (BOOLEANS.contains(key)) valid &= value instanceof Boolean;
             else valid &= value instanceof String && ((String) value).length() <= 256;
@@ -173,6 +175,7 @@ final class HomeProfile {
         for (String key : prefs.getAll().keySet()) if (allowed(key)) edit.remove(key);
         JSONObject values = profile.getJSONObject("preferences");
         for (String key : keys(values)) {
+            if (LEGACY_DEPTH.equals(key)) continue;
             Object value = values.get(key);
             if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
             else if (value instanceof Integer) edit.putInt(key, (Integer) value);

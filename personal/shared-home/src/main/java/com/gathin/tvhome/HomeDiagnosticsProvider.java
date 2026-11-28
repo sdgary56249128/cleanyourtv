@@ -24,13 +24,18 @@ public final class HomeDiagnosticsProvider extends ContentProvider {
         TreeMap<String, Object> preferences = new TreeMap<>(context.getSharedPreferences(Config.SETTINGS_NAME, 0).getAll());
         preferences.remove(Config.SETTINGS_REVISION_KEY);
         String settings = new JSONObject(preferences).toString();
+        String theme = ThemeLibrary.selected(context).split("/", 2)[0];
+        Config config = Config.load(context);
         Order order = Order.load(Order.file(context));
         return new JSONObject().put("schema", 1).put("model", Build.MODEL)
                 .put("version_name", info.versionName)
                 .put("version_code", Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode)
                 .put("settings_fingerprint", hash(settings))
                 .put("order_fingerprint", hash(order == null ? "" : Order.encode(order)))
-                .put("motion", WallpaperDepth.describe(context));
+                .put("theme", theme)
+                .put("wallpapers", config.wallpapers.size())
+                .put("rotation_minutes", config.wallpaperRotationMinutes)
+                .put("rotation_order", config.wallpaperOrder);
     }
 
     private static String hash(String text) throws Exception {

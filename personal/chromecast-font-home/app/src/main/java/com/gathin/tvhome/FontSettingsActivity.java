@@ -29,7 +29,6 @@ public final class FontSettingsActivity extends LauncherSettingsActivity {
         addRow(rows, R.string.profile_title, this::showBackup);
         addRow(rows, R.string.personal_video_title, () -> startActivity(new Intent(this, VideoSettingsActivity.class)));
         ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
-        DepthSettings.add(this, rows, rows.indexOfChild(findViewById(R.id.wallpaperChoice)));
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
