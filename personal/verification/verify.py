@@ -232,7 +232,7 @@ class Device:
             time.sleep(.2)
         raise RuntimeError("Selected theme did not become active: " + name)
 
-    def check_theme_library(self, before):
+    def check_theme_library(self, before, catalog):
         tree = self.theme_library()
         label = next(n.get("text") for n in tree.iter("node") if n.get("resource-id", "").endswith("/themeActive"))
         active = label.split(" · ", 1)[-1]
@@ -242,8 +242,12 @@ class Device:
         self.key("KEYCODE_BACK")
         write_json(self.pending, {"model": self.target["model"], "theme": original})
         try:
-            # The first catalog item has photographs; Onyx has none. The final row verifies the full list is reachable.
-            for index, expected, has_photo in [(1, "midnight-glass", True), (3, "onyx", False), (33, "weeb", True)]:
+            # Cover photo and color-only packs and verify that the last bundled pack is reachable.
+            indices = {item["id"]: index for index, item in enumerate(catalog, 1)}
+            for index in dict.fromkeys((indices["midnight-glass"], indices["onyx"], len(catalog))):
+                entry = catalog[index - 1]
+                expected = entry["id"]
+                has_photo = entry["count"] > 0
                 name, state = self.choose_library_theme(index)
                 require(name == expected, "Unexpected theme at catalog index " + str(index))
                 require((state["wallpapers"] > 0) == has_photo, "Unexpected wallpaper availability in " + expected)
@@ -297,7 +301,7 @@ class Device:
         require(self.apk_matches(apk), "Installed APK is different from the tested build")
         return backup
 
-    def verify(self):
+    def verify(self, catalog):
         self.shell("input keyevent KEYCODE_WAKEUP")
         self.home()
         self.recover()
@@ -313,7 +317,7 @@ class Device:
                 "Retired wallpaper settings still visible")
         self.checks.append("D-pad settings entry available and retired wallpaper settings absent")
         self.feature_menus()
-        self.check_theme_library(before)
+        self.check_theme_library(before, catalog)
         after = self.home()
         same_settings(before, after)
         require(self.shell("content read --uri content://com.gathin.tvhome.theme/config.json") == theme, "Test changed the theme")
@@ -344,10 +348,10 @@ def worker(name, output, install, theme=None):
             require(install, "Installed APK is stale; rerun with --install to back up and install the tested build")
             backup = device.install(apk)
         require(device.state()["version_code"] == expected_version(name), "Installed version does not match source")
-        verified = device.verify()
+        with ZipFile(apk) as archive:
+            catalog = json.loads(archive.read("assets/library/index.json"))
+        verified = device.verify(catalog)
         if theme:
-            with ZipFile(apk) as archive:
-                catalog = json.loads(archive.read("assets/library/index.json"))
             selected = next((i for i, item in enumerate(catalog, 1) if item["id"] == theme), None)
             require(selected is not None, "Theme not found in packaged catalog")
             before = device.state()
