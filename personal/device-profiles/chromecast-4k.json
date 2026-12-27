@@ -11,6 +11,7 @@
     "dock_opacity": 30,
     "personal_home_font": "original",
     "rows_below_dock": 1,
+    "wallpaper_choice": "custom-summer-blue-sky.jpg",
     "weekly_wallpaper_mode": "all"
   },
   "schema": 1,
@@ -59,6 +60,7 @@
     "08-ringed-ice.jpg",
     "09-starlit-islands.jpg",
     "10-eclipse-desert.jpg",
+    "custom-summer-blue-sky.jpg",
     "week-b-01-karst-mist.jpg",
     "week-b-02-autumn-lake.jpg",
     "week-b-03-morning-valley.jpg",
