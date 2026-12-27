@@ -174,6 +174,16 @@ class Device:
             require(self.state()["version_name"] in text, "System information shows the wrong launcher version")
             self.key("KEYCODE_DPAD_CENTER")
             self.shot("system-info-refreshed")
+            for package, row in [("org.videolan.vlc", "/personalNasShortcut"),
+                                 ("com.tailscale.ipn", "/personalTailscaleShortcut"),
+                                 ("com.adguard.android", "/personalAdguardShortcut")]:
+                if not self.shell("pm path " + package).startswith("package:"):
+                    continue
+                for _ in range(5):
+                    if self.selected(self.tree(), row): break
+                    self.key("KEYCODE_DPAD_DOWN")
+                else: raise RuntimeError("Installed app shortcut not reachable: " + package)
+            self.shot("system-info-shortcuts")
             self.key("KEYCODE_BACK")
             profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
             expected = sorted(p.name for p in (ROOT / "personal/chromecast-space/wallpapers").glob("*.jpg"))

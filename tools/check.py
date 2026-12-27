@@ -344,8 +344,17 @@ def fix(dev, listed, back_on, home_drifted, preferred):
             # Stop here, as the comment above says: Home is still on what it was, which may be a
             # package this list disables, and disabling it now leaves the TV with setupwraith's
             # RecoveryActivity or a placeholder for Home (#1573).
-            print(f"Home: asked for {target} but the TV still resolves {home or 'nothing'}; "
-                  f"nothing was disabled. Reboot it and check again")
+            if home and "RecoveryActivity" in home and SETUPWRAITH in home:
+                # Home is on setupwraith's recovery screen. A reboot here has factory-reset TVs
+                # (Xiaomi MiTV-MOSR4, MiTV-MOEU0, #3578). Re-enable the stock launcher first.
+                print(f"Home: asked for {target} but the TV still resolves "
+                      f"{home}; nothing was disabled. Do not reboot — rebooting while Home is "
+                      f"on setupwraith's recovery screen has factory-reset TVs (#3578). "
+                      f"Re-enable the stock launcher first: "
+                      f"docs/TROUBLESHOOTING.md (\"A reboot on setupwraith's recovery screen\")")
+            else:
+                print(f"Home: asked for {target} but the TV still resolves {home or 'nothing'}; "
+                      f"nothing was disabled. Reboot it and check again")
             return 1
         print(f"Home: set to {target}")
     left_on = []
@@ -506,8 +515,12 @@ def main():
             # a record this TV and list already have gets the entries a second disable.sh run would add
             # (recovery.extend_record). Without a record nothing is written: one taken now would hold
             # the TV after cleanup. A record that cannot be used stops the run before anything reaches
-            # the TV, as it stops disable.sh.
-            path = recovery.find_record(list_path, os.environ.get("TV_HOST", ""))
+            # the TV, as it stops disable.sh. Strip TV_HOST as tools/tv.py does: an address copied
+            # with a space or newline reaches the TV, and the record is named after the stripped
+            # address, so the raw environment value looked for a record that was never written and
+            # --fix disabled the new names without recording them for restore.sh.
+            host = (os.environ.get("TV_HOST") or "").strip()
+            path = recovery.find_record(list_path, host)
             if path.exists():
                 try:
                     recovery.extend_record(path, recovery.load_record(path), listed, installed, disabled)

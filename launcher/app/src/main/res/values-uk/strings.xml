@@ -17,6 +17,9 @@
     <string name="festival_dussehra_greeting">Зі святом Дашахра!</string>
     <string name="festival_diwali_greeting">Зі святом Дівалі!</string>
     <string name="festival_halloween_greeting">Щасливого Гелловіну!</string>
+    <string name="festival_christmas_greeting">З Різдвом</string>
+    <string name="festival_new_year_greeting">З Новим роком</string>
+    <string name="ethernet">Ethernet</string>
     <string name="offline">Не в мережі</string>
     <string name="not_available">Недоступно на цьому телевізорі</string>
     <string name="cant_open">Не вдалося відкрити %1$s</string>

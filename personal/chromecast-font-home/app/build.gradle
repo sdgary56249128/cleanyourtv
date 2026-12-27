@@ -77,6 +77,11 @@ tasks.register('personalManifest') {
     outputs.file(generatedManifest)
     doLast {
         def manifest = new groovy.util.XmlParser(false, false).parse(new File(reference, 'AndroidManifest.xml'))
+        def queries = manifest.queries[0]
+        ['org.videolan.vlc', 'com.tailscale.ipn', 'com.adguard.android'].each { name ->
+            queries.appendNode('package', ['android:name': name])
+        }
+        queries.appendNode('intent').appendNode('action', ['android:name': 'android.settings.INTERNAL_STORAGE_SETTINGS'])
         def application = manifest.application[0]
         [['.MainActivity', '.FontHomeActivity'], ['.LauncherSettingsActivity', '.FontSettingsActivity'],
          ['.ClockActivity', '.FontClockActivity']].each { pair ->
@@ -110,8 +115,9 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 26
-        versionName '3.7-personal'
+        versionCode 27
+        versionName '3.8-personal'
+        manifestPlaceholders = [bootListing: 'false', launcherProcessName: 'com.gathin.tvhome']
     }
     sourceSets {
         main {

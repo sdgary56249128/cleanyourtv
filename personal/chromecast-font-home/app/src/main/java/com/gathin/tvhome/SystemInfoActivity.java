@@ -2,6 +2,9 @@ package com.gathin.tvhome;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.provider.Settings;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -16,6 +19,7 @@ import android.text.format.Formatter;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.TimeZone;
@@ -50,11 +54,37 @@ public final class SystemInfoActivity extends Activity {
         refresh.setOnClickListener(view -> refresh());
         rows.addView(refresh, new LinearLayout.LayoutParams(-1, padding * 2));
         rows.addView(readings);
+        addAppShortcut(rows, R.id.personalNasShortcut, R.string.open_nas_player, "org.videolan.vlc", padding);
+        addAppShortcut(rows, R.id.personalTailscaleShortcut, R.string.open_tailscale, "com.tailscale.ipn", padding);
+        addAppShortcut(rows, R.id.personalAdguardShortcut, R.string.open_adguard, "com.adguard.android", padding);
+        Intent storage = new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
+        if (storage.resolveActivity(getPackageManager()) != null) {
+            addShortcut(rows, R.id.personalStorageShortcut, R.string.open_storage_settings, storage, padding);
+        }
         setContentView(scroll);
         refresh.requestFocus();
     }
 
     @Override protected void onResume() { super.onResume(); refresh(); }
+
+    private void addAppShortcut(LinearLayout rows, int id, int label, String packageName, int padding) {
+        Intent launch = getPackageManager().getLeanbackLaunchIntentForPackage(packageName);
+        if (launch == null) launch = getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launch != null) addShortcut(rows, id, label, launch, padding);
+    }
+
+    private void addShortcut(LinearLayout rows, int id, int label, Intent launch, int padding) {
+        TextView row = new TextView(this, null, 0, R.style.SettingsRow);
+        row.setId(id);
+        row.setText(label);
+        row.setOnClickListener(view -> {
+            try { startActivity(launch); }
+            catch (ActivityNotFoundException | SecurityException unavailable) {
+                Toast.makeText(this, getString(R.string.cant_open, getString(label)), Toast.LENGTH_SHORT).show();
+            }
+        });
+        rows.addView(row, new LinearLayout.LayoutParams(-1, padding * 2));
+    }
 
     private void refresh() {
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();

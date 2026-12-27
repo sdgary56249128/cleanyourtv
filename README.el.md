@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · Ελληνικά · <a href="README.th.md">ภาษาไทย</a>
+  <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · <a href="README.fr.md">Français</a> · <a href="README.es.md">Español</a> · Ελληνικά · <a href="README.th.md">ภาษาไทย</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.hu.md">Magyar</a> · <a href="README.fa.md" lang="fa" dir="rtl">فارسی</a>
 </p>
 
 <p align="center">
@@ -290,7 +290,7 @@ launcher: `-Stock com.google.android.apps.tv.launcherx`.
 | **Διαμόρφωση** | Σειρά του dock, κρυφές εφαρμογές, εφαρμογή Ζωντανής τηλεόρασης, 4 έως 7 πλακίδια ανά σειρά, μειωμένη κίνηση. Όλα στο [`config.xml`](launcher/app/src/main/res/values/config.xml) |
 | **Ρυθμίσεις στην τηλεόραση** | Κρατήστε πατημένο το OK στις Ρυθμίσεις για τις ρυθμίσεις του launcher. Το προαιρετικό `launcher_settings_button` κάνει ένα απλό πάτημα να τις ανοίγει απευθείας· οι ρυθμίσεις της τηλεόρασης παραμένουν στη σελίδα ρυθμίσεων και στο πλακίδιο της εφαρμογής τους. |
 | **36 γλώσσες** | Ακολουθεί τη γλώσσα της τηλεόρασης, με πλήρως κατοπτρική διάταξη από τα δεξιά προς τα αριστερά για τα Εβραϊκά |
-| **Θέματα** | Φόντο, ταπετσαρία και διάταξη από ένα `config.json` που στέλνεται μέσω Wi-Fi, χωρίς νέα μεταγλώττιση. 35 θέματα περιλαμβάνονται στο [`themes/`](themes/), μαζί με το ενσωματωμένο `default/` |
+| **Θέματα** | Φόντο, ταπετσαρία και διάταξη από ένα `config.json` που στέλνεται μέσω Wi-Fi, χωρίς νέα μεταγλώττιση. 36 θέματα περιλαμβάνονται στο [`themes/`](themes/), μαζί με το ενσωματωμένο `default/` |
 | **Βιβλιοθήκη εφαρμογών** | Προαιρετική: περιηγηθείτε σε κάθε εγκατεστημένη εφαρμογή και προσθέστε ή αφαιρέστε συντομεύσεις στην αρχική οθόνη. Δείτε [τον οδηγό της βιβλιοθήκης εφαρμογών](docs/app-library.md) |
 | **Μενού πλακιδίου** | Ενεργό από προεπιλογή (`tile_menu`): κρατήστε πατημένο το OK σε ένα πλακίδιο για Μετακίνηση και Πληροφορίες εφαρμογής, καθώς και Κατάργηση από την αρχική οθόνη όταν η βιβλιοθήκη εφαρμογών είναι ενεργή. Όταν είναι ανενεργό, το παρατεταμένο OK ανοίγει τις Πληροφορίες εφαρμογής |
 | **Κάρτες εφαρμογών** | Οποιαδήποτε εφαρμογή τηλεόρασης μπορεί να προσφέρει το δικό της πλακίδιο· εγκρίνετε το καθένα μία φορά. Δείτε το [`docs/modules.md`](docs/modules.md) |
@@ -416,10 +416,10 @@ TV_HOST=192.168.1.50 tools/venv/bin/python -I tools/check.py examples/<your tv>/
 
 | Εφαρμογή | Για | Από |
 |---|---|---|
-| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | Κινητό Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
+| [**CleanMyTV**](https://github.com/wingedpanther/cleanmytv) | Mac, Windows και Linux | [@wingedpanther](https://github.com/wingedpanther) |
 | [Tellyscope](https://github.com/man15h/tellyscope) | Κινητό Android | [@man15h](https://github.com/man15h) |
+| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | Κινητό Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
 | [TidyTV](https://github.com/jolan94/tidytv) | Κινητό Android, Google Play | [@jolan94](https://github.com/jolan94) |
-| [CleanMyTV](https://github.com/wingedpanther/cleanmytv) | Mac και Windows | [@wingedpanther](https://github.com/wingedpanther) |
 
 Οι εφαρμογές αυτές είναι ανεξάρτητα έργα, δεν συνδέονται με το CleanYourTV ή τον συντηρητή του ούτε έχουν την
 έγκρισή τους, και η καθεμία παρέχεται «ως έχει» με τη δική της άδεια χρήσης. Αναφέρετε τα προβλήματα μιας εφαρμογής
@@ -551,9 +551,9 @@ tv-vibehack μέχρι τις 19 του μήνα· οι παλιοί σύνδε�
 
 Δύο εβδομάδες αργότερα ήταν το Νο 1 αποθετήριο στις τάσεις του GitHub για την εβδομάδα 19–25 Οκτωβρίου, με πάνω από
 46.000 αστέρια και 5.700 forks, καθώς και 1,4 εκατομμύρια προβολές και 260.000 κλώνους σε 14 ημέρες. Έως τις
-20 Νοεμβρίου είχε 59.000 αστέρια και 7.800 forks. Οι λίστες καλύπτουν πλέον 542 μοντέλα τηλεοράσεων από 148 μάρκες.
-Η δημοσιογραφική κάλυψη: 621 άρθρα από 59 χώρες και 944 βίντεο στο YouTube και στο Bilibili, όλα στο
-[docs/PRESS.md](docs/PRESS.md) (στοιχεία έως τις 6 Δεκεμβρίου 2026).
+18 Δεκεμβρίου είχε 65.000 αστέρια και 8.700 forks. Οι λίστες καλύπτουν πλέον 562 μοντέλα τηλεοράσεων από 152 μάρκες.
+Η δημοσιογραφική κάλυψη: 622 άρθρα από 59 χώρες και 944 βίντεο στο YouTube και στο Bilibili, όλα στο
+[docs/PRESS.md](docs/PRESS.md) (στοιχεία έως τις 26 Δεκεμβρίου 2026).
 
 ## Συνεισφορά
 
@@ -565,7 +565,7 @@ tv-vibehack μέχρι τις 19 του μήνα· οι παλιοί σύνδε�
 |---|---|
 | **Η λίστα απενεργοποίησης της τηλεόρασής σας** | Η πιο χρήσιμη: ο επόμενος με το ίδιο μοντέλο παραλείπει τον εντοπισμό. |
 | **Launcher και prompt** | Βελτιώσεις στον launcher και πιο εύστοχη διατύπωση του prompt είναι επίσης ευπρόσδεκτες. |
-| **Φτιάξατε κάτι πάνω σε αυτό;** | Έναν launcher, μια μεταφορά σε άλλη πλατφόρμα, ένα θέμα: προσθέστε το στο [SHOWCASE.md](SHOWCASE.md), όπου βρίσκονται ήδη 301 έργα, ταξινομημένα σε αρχικές οθόνες, forks, πρόσθετα, εργαλεία και άλλες πλατφόρμες, με ευρετήριο ανά μάρκα τηλεόρασης. |
+| **Φτιάξατε κάτι πάνω σε αυτό;** | Έναν launcher, μια μεταφορά σε άλλη πλατφόρμα, ένα θέμα: προσθέστε το στο [SHOWCASE.md](SHOWCASE.md), όπου βρίσκονται ήδη 323 έργα, ταξινομημένα σε αρχικές οθόνες, forks, πρόσθετα, εργαλεία και άλλες πλατφόρμες, με ευρετήριο ανά μάρκα τηλεόρασης. |
 
 Οι άνθρωποι των οποίων η δουλειά βρίσκεται σε αυτό το αποθετήριο:
 

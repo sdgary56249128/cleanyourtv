@@ -27,4 +27,8 @@
     <string name="git_profile_help">A paired Mac can export Home settings into a per-device Git profile. It contains theme, font, app order and shortcut choices.\n\nLatest synced commit  %1$s</string>
     <string-array name="weekly_wallpaper_modes"><item>Switch sets every Monday</item><item>Space set A</item><item>Nature set B</item><item>All wallpapers</item></string-array>
     <string-array name="profile_actions"><item>Create local backup</item><item>Restore local backup</item><item>Git backup status</item></string-array>
+    <string name="open_nas_player">Open VLC for NAS</string>
+    <string name="open_tailscale">Open Tailscale</string>
+    <string name="open_adguard">Open AdGuard</string>
+    <string name="open_storage_settings">Storage settings</string>
 </resources>

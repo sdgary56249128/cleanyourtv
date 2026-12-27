@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Lire en : <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · Français · <a href="README.es.md">Español</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.th.md">ภาษาไทย</a>
+  Lire en : <a href="README.md">English</a> · <a href="README.he.md" lang="he" dir="rtl">עברית</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">正體中文</a> · <a href="README.vi.md">Tiếng Việt</a> · <a href="README.ja.md">日本語</a> · <a href="README.it.md">Italiano</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.nl.md">Nederlands</a> · <a href="README.de.md">Deutsch</a> · <a href="README.uk.md">Українська</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.uz.md">Oʻzbekcha</a> · Français · <a href="README.es.md">Español</a> · <a href="README.el.md">Ελληνικά</a> · <a href="README.th.md">ภาษาไทย</a> · <a href="README.bn.md">বাংলা</a> · <a href="README.hu.md">Magyar</a> · <a href="README.fa.md" lang="fa" dir="rtl">فارسی</a>
 </p>
 
 <p align="center">
@@ -285,7 +285,7 @@ décrit dans le [dépannage](docs/TROUBLESHOOTING.md).
 | **Configuration** | Ordre du dock, applications masquées, application de TV en direct, de 4 à 7 vignettes par rangée, animations réduites. Tout se trouve dans [`config.xml`](launcher/app/src/main/res/values/config.xml) |
 | **Réglages sur le téléviseur** | Maintenez OK sur Paramètres pour ouvrir les réglages du launcher. L'option `launcher_settings_button` permet de les ouvrir directement d'un simple clic ; les réglages du téléviseur restent accessibles depuis la page des réglages et leur vignette d'application. |
 | **36 langues** | Suit la langue du téléviseur, avec une disposition de droite à gauche entièrement inversée pour l'hébreu |
-| **Thèmes** | Arrière-plan, fond d'écran et disposition à partir d'un `config.json` envoyé par Wi-Fi, sans recompilation. 35 thèmes sont fournis dans [`themes/`](themes/), y compris le `default/` intégré |
+| **Thèmes** | Arrière-plan, fond d'écran et disposition à partir d'un `config.json` envoyé par Wi-Fi, sans recompilation. 36 thèmes sont fournis dans [`themes/`](themes/), y compris le `default/` intégré |
 | **Bibliothèque d'applications** | Facultative : parcourez toutes les applications installées et ajoutez ou retirez des raccourcis sur l'accueil. Voir [le guide de la bibliothèque d'applications](docs/app-library.md) |
 | **Menu des vignettes** | Activé par défaut (`tile_menu`) : maintenez OK sur une vignette pour Déplacer et Infos sur l'appli, plus Retirer de l'accueil lorsque la bibliothèque d'applications est activée. Désactivé, maintenir OK ouvre Infos sur l'appli |
 | **Cartes de modules** | N'importe quelle application TV peut proposer sa propre vignette ; vous approuvez chacune une seule fois. Voir [`docs/modules.md`](docs/modules.md) |
@@ -412,10 +412,10 @@ se contente de désactiver des applications, et peut tout rétablir :
 
 | Application | Pour | Par |
 |---|---|---|
-| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | Téléphone Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
+| [**CleanMyTV**](https://github.com/wingedpanther/cleanmytv) | Mac, Windows et Linux | [@wingedpanther](https://github.com/wingedpanther) |
 | [Tellyscope](https://github.com/man15h/tellyscope) | Téléphone Android | [@man15h](https://github.com/man15h) |
+| [Clean Your TV app](https://github.com/udhaykumarbala/cleanyourtv-app) | Téléphone Android | [@udhaykumarbala](https://github.com/udhaykumarbala) |
 | [TidyTV](https://github.com/jolan94/tidytv) | Téléphone Android, Google Play | [@jolan94](https://github.com/jolan94) |
-| [CleanMyTV](https://github.com/wingedpanther/cleanmytv) | Mac et Windows | [@wingedpanther](https://github.com/wingedpanther) |
 
 Ces applications sont des projets indépendants, ni affiliés à CleanYourTV ou à son mainteneur, ni approuvés par
 eux, et chacune est fournie en l'état sous sa propre licence. Signalez les problèmes d'une application dans le
@@ -545,10 +545,10 @@ plus de 170 modèles de téléviseurs, venant de plus de 200 contributeurs, en q
 tv-vibehack jusqu'au 19 ; les anciens liens fonctionnent toujours.
 
 Deux semaines plus tard, c'était le dépôt n° 1 des tendances sur GitHub pour la semaine du 19 au 25 octobre, avec
-plus de 46 000 étoiles et 5 700 forks, ainsi que 1,4 million de vues et 260 000 clones en 14 jours. Au 20 novembre, il compte 59 000 étoiles et 7 800 forks. Les listes
-couvrent désormais 542 modèles de téléviseurs de 148 marques. La couverture médiatique : 621 articles de 59 pays et
+plus de 46 000 étoiles et 5 700 forks, ainsi que 1,4 million de vues et 260 000 clones en 14 jours. Au 18 décembre, il compte 65 000 étoiles et 8 700 forks. Les listes
+couvrent désormais 562 modèles de téléviseurs de 152 marques. La couverture médiatique : 622 articles de 59 pays et
 944 vidéos sur YouTube et Bilibili, tous recensés dans [docs/PRESS.md](docs/PRESS.md)
-(chiffres au 6 décembre 2026).
+(chiffres au 26 décembre 2026).
 
 ## Contribuer
 
@@ -560,7 +560,7 @@ demandons. Vous contribuez par l'intermédiaire d'un agent de code ? [AGENTS.md]
 |---|---|
 | **La liste de nettoyage de votre téléviseur** | La plus utile : la prochaine personne qui a ce modèle saute l'étape de découverte. |
 | **Launcher et prompt** | Les améliorations du launcher et une formulation plus précise du prompt sont aussi les bienvenues. |
-| **Vous avez construit quelque chose par-dessus ?** | Un launcher, un portage, un thème : ajoutez-le à [SHOWCASE.md](SHOWCASE.md), qui rassemble déjà 301 projets, classés en écrans d'accueil, forks, add-ons, outils et autres plateformes, avec un index par marque de téléviseur. |
+| **Vous avez construit quelque chose par-dessus ?** | Un launcher, un portage, un thème : ajoutez-le à [SHOWCASE.md](SHOWCASE.md), qui rassemble déjà 323 projets, classés en écrans d'accueil, forks, add-ons, outils et autres plateformes, avec un index par marque de téléviseur. |
 
 Les personnes dont le travail figure dans ce dépôt :
 
