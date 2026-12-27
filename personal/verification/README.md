@@ -26,7 +26,7 @@ Chromecast 的 devices.chromecast 可額外填 mdns_name，值為 adb mdns servi
 
 ## 實機檢查
 
-腳本也會確認 Chromecast 字體／每週壁紙／備份選單、系統資訊刷新及 20 張素材清單，或 Sony 六鍵／本機影片設定頁。這些選單的檢查不更改原設定。
+腳本也會確認 Chromecast 字體／每週壁紙／備份選單、系統資訊刷新及 20 張內建素材清單（允許額外自訂桌布），或 Sony 六鍵／本機影片設定頁。這些選單的檢查不更改原設定。
 
 腳本驗證以 D-pad 進入設定、從主題庫套用多圖主題、純配色主題及最後一項，並核對原來的主題、設定、App 排序、停用清單與輔助服務。若中途斷線，work/tv-verification-pending 保留還原紀錄，下次連上先恢復。
 

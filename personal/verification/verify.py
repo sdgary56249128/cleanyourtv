@@ -187,7 +187,8 @@ class Device:
             self.key("KEYCODE_BACK")
             profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
             expected = sorted(p.name for p in (ROOT / "personal/chromecast-space/wallpapers").glob("*.jpg"))
-            require(sorted(profile["wallpapers"]) == expected, "Chromecast wallpaper inventory differs from project assets")
+            require(set(expected).issubset(profile["wallpapers"]),
+                    "Chromecast is missing a bundled wallpaper")
             self.open_row("/personalVideoChoice")
             self.wait_screen("VideoSettingsActivity")
             self.shot("video-settings")
