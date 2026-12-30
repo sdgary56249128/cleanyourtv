@@ -34,6 +34,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final boolean singleRow;
     /** dock_band_all: in a single row, the band runs behind every app instead of the dock apps only. */
     private final boolean bandAll;
+    private final int opacity;
+    private WallpaperPlayer wallpaper;
+    private boolean shaderFrosted;
 
     /**
      * @param translucent the cinematic shelf's band: the artwork and the glow show through it.
@@ -48,6 +51,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     DockDecoration(int dockSize, float density, boolean translucent, boolean names, int opacity, boolean lightGlass,
                    boolean evenPadding, boolean bandVisible, boolean singleRow, boolean bandAll) {
         this.dockSize = dockSize;
+        this.opacity = opacity;
         this.singleRow = singleRow;
         this.bandAll = singleRow && bandAll;
         this.density = density;
@@ -60,6 +64,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         edge.setStrokeWidth(density);
         edge.setColor(lightGlass ? 0x38FFFFFF : translucent ? 0x26FFFFFF : 0x1FFFFFFF);
     }
+
+    void setWallpaper(WallpaperPlayer wallpaper) { this.wallpaper = wallpaper; }
 
     /** Concentric corners: the band's radius is the tiles' radius plus the band's padding around them. */
     static float radiusPx(float tileRadiusPx, float paddingPx) {
@@ -139,10 +145,13 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             rect.right = Math.min(rect.right, parent.getWidth() - density);
         }
         rect.bottom += namesRoom;
-        if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
+        boolean frosted = lightGlass && wallpaper != null && wallpaper.drawFrost(c, parent, rect, radius);
+        if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom || frosted != shaderFrosted)) {
             // The pills' glass (pill_bg: white, 18% fading to 8%), a little fainter over this much larger area.
-            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, 0x24FFFFFF, 0x0DFFFFFF,
-                    Shader.TileMode.CLAMP));
+            int top = frosted ? (Math.round(opacity * 1.1f) << 24) | 0xFFFFFF : 0x24FFFFFF;
+            int bottom = frosted ? (Math.round(opacity * 1.4f) << 24) | 0x142036 : 0x0DFFFFFF;
+            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, top, bottom, Shader.TileMode.CLAMP));
+            shaderFrosted = frosted;
             shaderTop = rect.top;
             shaderBottom = rect.bottom;
         }

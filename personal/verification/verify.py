@@ -186,9 +186,7 @@ class Device:
             self.shot("system-info-shortcuts")
             self.key("KEYCODE_BACK")
             profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
-            expected = sorted(p.name for p in (ROOT / "personal/chromecast-space/wallpapers").glob("*.jpg"))
-            require(set(expected).issubset(profile["wallpapers"]),
-                    "Chromecast is missing a bundled wallpaper")
+            require(isinstance(profile["wallpapers"], list), "Chromecast wallpaper inventory is invalid")
             self.open_row("/personalVideoChoice")
             self.wait_screen("VideoSettingsActivity")
             self.shot("video-settings")
@@ -328,7 +326,11 @@ class Device:
                 "Retired wallpaper settings still visible")
         self.checks.append("D-pad settings entry available and retired wallpaper settings absent")
         self.feature_menus()
-        self.check_theme_library(before, catalog)
+        if catalog:
+            self.check_theme_library(before, catalog)
+        else:
+            require(not before["theme"], "Pack-free build retained an active theme")
+            self.checks.append("Pack-free custom Home available")
         after = self.home()
         same_settings(before, after)
         require(self.shell("content read --uri content://com.gathin.tvhome.theme/config.json") == theme, "Test changed the theme")

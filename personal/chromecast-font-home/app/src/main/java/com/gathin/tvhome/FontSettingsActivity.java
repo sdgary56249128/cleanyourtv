@@ -28,7 +28,11 @@ public final class FontSettingsActivity extends LauncherSettingsActivity {
         addRow(rows, R.string.system_info_title, () -> startActivity(new Intent(this, SystemInfoActivity.class)));
         addRow(rows, R.string.profile_title, this::showBackup);
         addRow(rows, R.string.personal_video_title, () -> startActivity(new Intent(this, VideoSettingsActivity.class)));
-        ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
+        addRow(rows, R.string.dock_blur_setting, () -> showAppearancePicker(R.string.dock_blur_setting,
+                FrostedDock.BLUR_KEY, new int[]{0, 1, 2, 3}, 2));
+        addRow(rows, R.string.focus_glow_setting, () -> showAppearancePicker(R.string.focus_glow_setting,
+                FrostedDock.GLOW_KEY, new int[]{0, 60, 100, 150}, 100));
+        if (ThemeLibrary.hasPacks(this)) ThemeLibraryActivity.addEntry(this, rows, PICK_THEME);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -51,6 +55,19 @@ public final class FontSettingsActivity extends LauncherSettingsActivity {
                 Math.round(52 * getResources().getDisplayMetrics().density));
         params.topMargin = Math.round(10 * getResources().getDisplayMetrics().density);
         rows.addView(row, rows.indexOfChild(findViewById(R.id.wallpaperChoice)), params);
+    }
+
+    private void showAppearancePicker(int title, String key, int[] values, int fallback) {
+        android.content.SharedPreferences prefs = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        String[] labels = getResources().getStringArray(R.array.effect_levels);
+        int current = prefs.getInt(key, fallback), selected = 0;
+        for (int i = 0; i < values.length; i++) if (values[i] == current) selected = i;
+        new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(labels, selected, (dialog, index) -> {
+            prefs.edit().putInt(key, values[index]).putLong(Config.SETTINGS_REVISION_KEY,
+                    prefs.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
+            setResult(RESULT_OK);
+            dialog.dismiss();
+        }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void showWeeklyPicker() {

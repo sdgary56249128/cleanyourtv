@@ -17,6 +17,13 @@ public final class FontHomeActivity extends VideoHomeActivity {
 
     @Override protected void onCreate(Bundle state) {
         HomeProfile.recover(this);
+        ThemeLibrary.removeUnbundledPacks(this);
+        android.content.SharedPreferences prefs = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean("personal_custom_appearance_initialized", false)) {
+            prefs.edit().putInt("columns", 5).putInt(FrostedDock.BLUR_KEY, 2)
+                    .putInt(FrostedDock.GLOW_KEY, 150)
+                    .putBoolean("personal_custom_appearance_initialized", true).apply();
+        }
         super.onCreate(state);
         font = FontChoice.face(this, FontChoice.selected(this));
         FontChoice.apply(getWindow().getDecorView(), font);

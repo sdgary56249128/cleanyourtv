@@ -21,6 +21,7 @@ public class GlassView extends View {
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final float density;
+    private final int glowStrength;
     private float radius;
     /** Glow colour as 0xRRGGBB: white normally, a festival's accent (diya gold) while a festive skin is on. */
     private int glowRgb = 0xFFFFFF;
@@ -32,6 +33,8 @@ public class GlassView extends View {
 
     public GlassView(Context context, AttributeSet attrs) {
         super(context, attrs);
+        glowStrength = Math.max(0, Math.min(150, context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
+                .getInt(FrostedDock.GLOW_KEY, 100)));
         density = getResources().getDisplayMetrics().density;
         radius = 20f * density;
         rim.setStyle(Paint.Style.STROKE);
@@ -89,10 +92,10 @@ public class GlassView extends View {
         // Outer glow: thin rings across the inset, each a little fainter, so it fades out smoothly. Three wide
         // strokes left visible bands once the glow took an app's colour at a stronger alpha. The hardware layer
         // caches the result, so the rings cost one draw, not one per frame of the spring.
-        if (!flat || halo) {
+        if (glowStrength > 0 && (!flat || halo)) {
             int rings = 12;
             float step = inset / rings;
-            int alpha = flat ? glowAlpha / 2 : glowAlpha;
+            int alpha = Math.min(255, (flat ? glowAlpha / 2 : glowAlpha) * glowStrength / 100);
             glow.setStrokeWidth(step + 0.5f);
             for (int i = 0; i < rings; i++) {
                 float o = step * (i + 0.5f);

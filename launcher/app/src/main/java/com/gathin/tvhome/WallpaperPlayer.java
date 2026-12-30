@@ -48,6 +48,17 @@ final class WallpaperPlayer {
     private final int dimColor;
     /** The picture on screen, released once the next one has been drawn. */
     private Bitmap current;
+    private final FrostedDock frost = new FrostedDock();
+    private final int frostLevel;
+
+    private static final class Picture {
+        final Bitmap bitmap, blurred;
+        Picture(Bitmap bitmap, Bitmap blurred) { this.bitmap = bitmap; this.blurred = blurred; }
+        void release() {
+            if (bitmap != null) bitmap.recycle();
+            if (blurred != null) blurred.recycle();
+        }
+    }
     private boolean active;
     private boolean closed;
     private boolean loading;
@@ -66,6 +77,8 @@ final class WallpaperPlayer {
 
     WallpaperPlayer(Context context, FrameLayout root, Config config) {
         this.root = root;
+        frostLevel = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
+                .getInt(FrostedDock.BLUR_KEY, 0);
         backgroundColor = config.backgroundColor;
         files = new ArrayList<>(config.wallpapers);
         interval = config.wallpaperRotationMinutes * 60_000L;
@@ -111,9 +124,9 @@ final class WallpaperPlayer {
         File first = WallpaperRotation.find(playable, previous);
         if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
         while (first != null) {
-            Bitmap bitmap = decode(first);
-            if (bitmap != null) {
-                show(bitmap);
+            Picture picture = decode(first);
+            if (picture != null) {
+                show(picture);
                 // The picture covers the whole screen: the root's plain colour under it is overdraw.
                 root.setBackground(null);
                 displayed = first.getName();
@@ -146,6 +159,7 @@ final class WallpaperPlayer {
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
+        frost.set(null);
         displayed = "";
         root.setBackgroundColor(backgroundColor);
     }
@@ -184,20 +198,20 @@ final class WallpaperPlayer {
         File next = selected;
         loading = true;
         decoder.execute(() -> {
-            Bitmap bitmap = decode(next);
+            Picture picture = decode(next);
             root.post(() -> {
                 loading = false;
                 if (closed || !active) {
-                    if (bitmap != null) bitmap.recycle();
+                    if (picture != null) picture.release();
                     return;
                 }
-                if (bitmap == null) {
+                if (picture == null) {
                     files.remove(next);
                     Log.w("TvHome.Wallpaper", "Skipping unreadable image: " + next.getName());
                     update();
                     return;
                 }
-                show(bitmap);
+                show(picture);
                 displayed = next.getName();
                 showCaption(true);
                 long now = System.currentTimeMillis();
@@ -287,16 +301,25 @@ final class WallpaperPlayer {
     }
 
     /** Puts a picture on screen and releases the previous one after a frame has drawn the new one. */
-    private void show(Bitmap bitmap) {
+    private void show(Picture picture) {
+        Bitmap bitmap = picture.bitmap;
         Bitmap old = current;
         current = bitmap;
+        frost.set(picture.blurred);
+        root.invalidate();
+        View grid = root.findViewById(R.id.grid);
+        if (grid != null) grid.invalidate();
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
         image.setImageBitmap(bitmap);
         if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
     }
 
-    private Bitmap decode(File file) {
+    boolean drawFrost(Canvas canvas, View parent, android.graphics.RectF rect, float radius) {
+        return frost.draw(canvas, root, parent, rect, radius);
+    }
+
+    private Picture decode(File file) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -336,10 +359,13 @@ final class WallpaperPlayer {
             if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
+            Bitmap blurred = null;
+            try { blurred = FrostedDock.prepare(decoded, frostLevel); }
+            catch (RuntimeException | OutOfMemoryError ignored) { /* Use the light glass fallback. */ }
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu == null) return decoded;
+            if (gpu == null) return new Picture(decoded, blurred);
             decoded.recycle();
-            return gpu;
+            return new Picture(gpu, blurred);
         } catch (Exception | OutOfMemoryError failure) {
             return null;
         }

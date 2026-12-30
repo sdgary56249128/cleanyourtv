@@ -10,7 +10,7 @@ UnifrakturMaguntia 提供類似傳統報紙報頭的 blackletter 造型。中文
 
 ## 離線主題庫與影片背景
 
-「桌面設定 → 主題庫」提供與 Sony 個人版相同的 36 套主題、150 張桌布、預覽與張數。選「我的原始桌面」回到 Chromecast 的每週桌布；離線主題使用各自的輪播設定。App 排序與 Chromecast 的快捷鍵保留。
+Chromecast 預設只保留自訂首頁，不打包離線主題庫，首次升級會清除舊主題素材的 App 私有快取。專案原始主題仍在 repository；如需重新打包，建置時加上 `-PbundleThemeLibrary=true`。Sony 仍使用完整主題庫。App 排序與 Chromecast 的快捷鍵保留。
 
 「桌面設定 → 影片背景」支援最多 128 MB 的本機 MP4，靜音循環。若沒有可用的檔案選擇器，可用與 [Sony 相同的 Mac 匯入方法](../sony-video-home/README.md#電腦匯入)。現有設定備份涵蓋原始桌面、每週輪播與字體。離線主題的使用狀態及影片檔保存在電視本機。
 
@@ -23,7 +23,7 @@ cd personal/chromecast-font-home
 ./gradlew --no-daemon --no-watch-fs --max-workers=2 testReleaseUnitTest lintRelease assembleRelease
 ```
 
-輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 3.8-personal，versionCode 27。採用與參考版相同的本機 debug 簽章。此個人版會將字型、授權與選單一同打包。
+輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 3.8-custom，versionCode 28。採用與參考版相同的本機 debug 簽章。此個人版會將字型、授權與選單一同打包。
 
 選回「原本字體」並返回首頁即可恢復原先外觀。跨版本覆蓋更新需使用相同簽章，且 versionCode 至少為目前安裝值。
 
@@ -36,6 +36,10 @@ cd personal/chromecast-font-home
 「設定備份」可建立及還原本機首頁備份，也能查看已配對 Mac 最近同步到 Git 的提交。每台 Git 設定檔與同步方式見 [裝置首頁設定](../device-profiles/README.md)。
 
 首頁 Wi-Fi 按鈕只顯示連線類型與狀態，不讀取或顯示 SSID。訊號、離線、VPN 與網路設定入口沿用原有行為。
+
+## 自訂磨砂玻璃與焦點光暈
+
+「桌面設定」可調整欄數、釘選列透明度、磨砂玻璃及焦點光暈強度。磨砂玻璃只在桌布載入時建立一張小型模糊貼圖，依首頁背景中心裁切對齊釘選列；關閉時沿用原玻璃漸層。焦點光暈利用原有硬體快取與移動動畫。
 
 ## 共用驗證
 

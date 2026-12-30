@@ -115,8 +115,8 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 27
-        versionName '3.8-personal'
+        versionCode 28
+        versionName '3.8-custom'
         manifestPlaceholders = [bootListing: 'false', launcherProcessName: 'com.gathin.tvhome']
     }
     sourceSets {
@@ -149,4 +149,5 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 }
 
+ext.bundleThemeLibrary = providers.gradleProperty('bundleThemeLibrary').getOrElse('false').toBoolean()
 apply from: rootProject.file('../shared-home/theme-library.gradle')

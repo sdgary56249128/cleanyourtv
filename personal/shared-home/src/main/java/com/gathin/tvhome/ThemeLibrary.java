@@ -53,6 +53,21 @@ final class ThemeLibrary {
         return entries;
     }
 
+    static boolean hasPacks(Context ctx) {
+        try { return entries(ctx).size() > 1; }
+        catch (IOException | JSONException unavailable) { return false; }
+    }
+
+    /** A deliberately pack-free build can reclaim downloaded copies. User wallpapers live elsewhere. */
+    static void removeUnbundledPacks(Context ctx) {
+        try {
+            if (entries(ctx).size() != 1) return;
+        } catch (IOException | JSONException unavailable) { return; }
+        if (!selected(ctx).isEmpty()) select(ctx, new Entry("", "", 0));
+        File cache = new File(ctx.getFilesDir(), "theme-library");
+        if (cache.exists()) discardStage(cache);
+    }
+
     static String selected(Context ctx) {
         return ctx.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).getString(KEY, "");
     }

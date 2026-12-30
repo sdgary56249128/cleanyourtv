@@ -25,4 +25,7 @@
     <string name="open_tailscale">開啟 Tailscale</string>
     <string name="open_adguard">開啟 AdGuard</string>
     <string name="open_storage_settings">儲存空間設定</string>
+    <string name="dock_blur_setting">磨砂玻璃強度</string>
+    <string name="focus_glow_setting">焦點光暈強度</string>
+    <string-array name="effect_levels"><item>關閉</item><item>輕度</item><item>中度</item><item>強烈</item></string-array>
 </resources>

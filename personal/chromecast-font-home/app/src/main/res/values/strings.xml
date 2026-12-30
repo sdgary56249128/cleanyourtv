@@ -31,4 +31,7 @@
     <string name="open_tailscale">Open Tailscale</string>
     <string name="open_adguard">Open AdGuard</string>
     <string name="open_storage_settings">Storage settings</string>
+    <string name="dock_blur_setting">Frosted glass strength</string>
+    <string name="focus_glow_setting">Focus glow strength</string>
+    <string-array name="effect_levels"><item>Off</item><item>Light</item><item>Medium</item><item>Strong</item></string-array>
 </resources>

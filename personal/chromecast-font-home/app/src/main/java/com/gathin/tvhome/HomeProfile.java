@@ -24,14 +24,14 @@ final class HomeProfile {
     private static final String LOCAL = "home-profile-backup.json";
     private static final Set<String> THEME = new HashSet<>(Arrays.asList(
             "wallpaper", "wallpaper_rotation_minutes", "wallpaper_order", "wallpaper_dim", "wallpaper_true_color",
-            "ambient_glow", "app_glow", "dock_apps", "columns", "rows_below_dock", "dock_opacity", "dock_glass",
+            "ambient_glow", "app_glow", "dock_apps", "columns", "rows_below_dock", "dock_opacity", "dock_glass", "dock_row", "dock_band", "dock_even_padding", "glass_style", "focus_overshoot", "show_greeting", "header_white",
             "show_inputs_pill", "live_tv_package", "stock_home_redirect", "app_keys", "remote_key_names",
             "launcher_settings_button", "home_idle_clock_minutes", "clock_wallpaper", "clock_wallpaper_dim",
             "clock_glow", "clock_format", "app_labels", "launch_actions", "hidden_apps", "key_filter",
             "inputs_connected_only", "inputs_cec_state_only", "wallpaper_captions"));
     private static final Set<String> NUMBERS = new HashSet<>(Arrays.asList(
             "columns", "rows_below_dock", "dock_opacity", "home_idle_clock_minutes",
-            "wallpaper_rotation_minutes", "wallpaper_dim"));
+            "wallpaper_rotation_minutes", "wallpaper_dim", FrostedDock.BLUR_KEY, FrostedDock.GLOW_KEY));
     private static final Set<String> BOOLEANS = new HashSet<>(Arrays.asList("animations", "advanced_effects"));
     private static final Set<String> STRINGS = new HashSet<>(Arrays.asList(
             "clock_format", "wallpaper_choice", "wallpaper_order", "open_on_start", "personal_home_font",

@@ -1,8 +1,10 @@
 // Package the repository's originals without maintaining a second set of wallpaper files.
 def themes = rootProject.file('../../themes')
 def output = layout.buildDirectory.dir('generated/theme-assets')
+def bundleThemes = !project.ext.has('bundleThemeLibrary') || project.ext.bundleThemeLibrary
 def catalog = tasks.register('themeLibraryAssets', Sync) {
-    from(themes) {
+    inputs.property("bundleThemes", bundleThemes)
+    if (bundleThemes) from(themes) {
         include '*/config.json', '*/screenshot.jpg', '*/wallpaper.jpg', '*/wallpapers/*',
                 '*/CREDITS.md', '*/README.md'
         into 'library'
@@ -11,7 +13,7 @@ def catalog = tasks.register('themeLibraryAssets', Sync) {
     into output
     doLast {
         def first = ['midnight-glass', 'new-year', 'onyx', 'orba']
-        def packs = themes.listFiles().findAll { new File(it, 'config.json').isFile() }
+        def packs = bundleThemes ? themes.listFiles().findAll { new File(it, 'config.json').isFile() } : []
         def names = packs*.name.sort()
         def ordered = first.findAll { names.contains(it) } + (names - first)
         def entries = ordered.collect { name ->
@@ -26,6 +28,7 @@ def catalog = tasks.register('themeLibraryAssets', Sync) {
             }
             [id: name, count: images.files.size(), revision: digest.digest().encodeHex().toString().take(16)]
         }
+        new File(output.get().asFile, 'library').mkdirs()
         new File(output.get().asFile, 'library/index.json').text = groovy.json.JsonOutput.toJson(entries)
     }
 }
