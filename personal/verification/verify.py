@@ -149,7 +149,31 @@ class Device:
             self.shell("am start -W -n " + PACKAGE + "/.MainActivity -a com.gathin.tvhome.action.LAUNCHER_SETTINGS")
         self.wait_screen(self.target["settings"])
 
+    # Chromecast's settings are categories on the left; which one holds each row.
+    PAGES = {"/personalFontChoice": 0, "/personalShowcaseChoice": 1,
+             "/personalGalleryChoice": 2, "/personalTransferChoice": 2, "/personalWeatherChoice": 1, "/personalPlaceChoice": 1,
+             "/personalThemesChoice": 3, "/personalInfoChoice": 5, "/personalBackupChoice": 5}
+    NAV = ("Look", "Clock", "Wallpaper", "Apps", "Remote", "System")
+
+    def settings_page(self, index):
+        self.open_settings()
+        for _ in range(index): self.key("KEYCODE_DPAD_DOWN")
+        require(self.selected(self.tree(), "/settingsNav" + self.NAV[index]), "Settings category not reachable: " + self.NAV[index])
+
+    def goto_row(self, suffix):
+        self.settings_page(self.PAGES[suffix])
+        self.key("KEYCODE_DPAD_RIGHT")
+        for _ in range(12):
+            tree = self.tree()
+            if self.selected(tree, suffix): return tree
+            self.key("KEYCODE_DPAD_DOWN")
+        raise RuntimeError("Settings row not reachable: " + suffix)
+
     def open_row(self, suffix):
+        if self.name == "chromecast":
+            self.goto_row(suffix)
+            self.key("KEYCODE_DPAD_CENTER")
+            return self.tree()
         self.open_settings()
         for _ in range(45):
             if self.selected(self.tree(), suffix): break
@@ -160,14 +184,45 @@ class Device:
 
     def feature_menus(self):
         if self.name == "chromecast":
-            for suffix, count, shot in [("/personalFontChoice", 3, "font-picker"),
-                                        ("/personalWeeklyChoice", 4, "weekly-picker"),
-                                        ("/personalBackupChoice", 3, "backup-menu")]:
-                tree = self.open_row(suffix)
-                require(len([n for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]) == count,
-                        "Missing choices in " + suffix)
-                self.shot(shot)
+            def options(node): return [n for n in node.iter("node") if n.get("resource-id", "").endswith("/settingsOption")]
+            for index, name in enumerate(self.NAV):
+                self.settings_page(index)
+                self.shot("settings-" + name.lower())
+            for suffix, count in [("/personalFontChoice", 2), ("/personalShowcaseChoice", 3)]:
+                row = next(n for n in self.goto_row(suffix).iter("node") if n.get("resource-id", "").endswith(suffix))
+                require(len(options(row)) == count, "Missing choices in " + suffix)
+            require(len(options(self.open_row("/personalPlaceChoice"))) > 1, "Missing choices in weather places")
+            self.shot("place-picker")
+            self.key("KEYCODE_BACK")
+            require(self.selected(self.tree(), "/personalPlaceChoice"), "Back from a picker lost its row")
+            self.key("KEYCODE_BACK")
+            require(self.selected(self.tree(), "/settingsNavClock"), "Back from a row did not return to its category")
+            # Past the last row Down must stay there, not land on a category and switch the page.
+            self.settings_page(1)
+            self.key("KEYCODE_DPAD_RIGHT")
+            for _ in range(6): self.key("KEYCODE_DPAD_DOWN")
+            require(not any(self.selected(self.tree(), "/settingsNav" + name) for name in self.NAV),
+                    "Down past the last row left the settings page")
+            # Only opened and left with Back: nothing is picked or confirmed.
+            for name, category, row in [("remote-picker", 4, 0), ("restore-confirm", 5, 2)]:
+                self.settings_page(category)
+                self.key("KEYCODE_DPAD_RIGHT")
+                for _ in range(row): self.key("KEYCODE_DPAD_DOWN")
+                self.key("KEYCODE_DPAD_CENTER")
+                require(not any(self.selected(self.tree(), "/settingsNav" + nav) for nav in self.NAV), "Page did not open: " + name)
+                self.shot(name)
                 self.key("KEYCODE_BACK")
+            self.open_row("/personalGalleryChoice")
+            self.wait_screen("WallpaperGalleryActivity")
+            time.sleep(1.5)
+            self.shot("wallpaper-gallery")
+            self.key("KEYCODE_BACK")
+            if self.shell("pm path com.gathin.tvhome.helper").startswith("package:"):
+                self.open_row("/personalTransferChoice")
+                self.wait_screen("com.gathin.tvhome.helper")
+                self.shot("phone-transfer")
+                self.key("KEYCODE_BACK")
+            self.goto_row("/personalBackupChoice")
             self.open_row("/personalInfoChoice")
             self.wait_screen("SystemInfoActivity")
             text = "\n".join(n.get("text", "") for n in self.tree().iter("node"))
@@ -187,11 +242,7 @@ class Device:
             self.key("KEYCODE_BACK")
             profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
             require(isinstance(profile["wallpapers"], list), "Chromecast wallpaper inventory is invalid")
-            self.open_row("/personalVideoChoice")
-            self.wait_screen("VideoSettingsActivity")
-            self.shot("video-settings")
-            self.key("KEYCODE_BACK")
-            self.checks.append("Font, weekly, backup, local video menus, system information refresh and wallpaper inventory available")
+            self.checks.append("Font, place, gallery, phone transfer, backup, system information refresh and wallpaper inventory available")
         else:
             tree = self.open_row("/remoteKeysChoice")
             require(len([n for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]) == 6,
@@ -240,6 +291,98 @@ class Device:
                 return name, state
             time.sleep(.2)
         raise RuntimeError("Selected theme did not become active: " + name)
+
+    def check_wallpaper_showcase(self, before):
+        if self.name != "chromecast" or before["wallpapers"] == 0:
+            return
+        profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
+        if not profile["preferences"].get("wallpaper_showcase_enabled", True):
+            return
+        view = "/idleScreen" if profile["preferences"].get("personal_up_idle") else "/wallpaperShowcase"
+        def visible():
+            time.sleep(1)
+            return any(n.get("resource-id", "").endswith(view) for n in self.tree().iter("node"))
+        for exit_key in ("KEYCODE_DPAD_DOWN", "KEYCODE_BACK"):
+            self.home()
+            self.key("KEYCODE_DPAD_UP")
+            self.key("KEYCODE_DPAD_UP")
+            require(visible(), "Up from the top bar did not open " + view)
+            if exit_key == "KEYCODE_DPAD_DOWN": self.shot("wallpaper-showcase")
+            self.key(exit_key)
+            require(not visible(), view + " did not close with " + exit_key)
+        self.checks.append(view + " opens with extra Up and closes with Down or Back")
+
+    def check_dock_title(self):
+        """The big name above the dock shows for a dock app only, not while a top button has the focus."""
+        if self.name != "chromecast": return
+        def shown():
+            time.sleep(.6)
+            return any(n.get("resource-id", "").endswith("/heroName") for n in self.tree().iter("node"))
+        self.home()
+        require(shown(), "Dock app has no name above it")
+        self.key("KEYCODE_DPAD_UP")
+        require(not shown(), "Dock app name stayed while a top button had the focus")
+        self.shot("top-buttons")
+        self.key("KEYCODE_DPAD_DOWN")
+        require(shown(), "Dock app name did not return")
+        self.checks.append("Name above the dock leaves with the focus and returns")
+
+    def check_top_menus(self):
+        """Wi-Fi and VPN open a menu, the running-apps screen opens and leaves; nothing in them is pressed."""
+        if self.name != "chromecast": return
+        for button, name in (("/btnWifi", "wifi-menu"), ("/btnVpn", "vpn-menu"), ("/btnTasks", "running-apps")):
+            self.home()
+            self.key("KEYCODE_DPAD_UP")
+            for _ in range(6):
+                if self.selected(self.tree(), button): break
+                self.key("KEYCODE_DPAD_RIGHT")
+            else: raise RuntimeError("Top button not reachable: " + button)
+            self.key("KEYCODE_DPAD_CENTER")
+            time.sleep(1.5)
+            require(not self.selected(self.tree(), button), "Nothing opened from " + button)
+            self.shot(name)
+            self.key("KEYCODE_BACK")
+            time.sleep(.6)
+            require(self.selected(self.tree(), button), "Back did not return to " + button)
+        self.checks.append("Wi-Fi menu, VPN menu and running apps open and close")
+
+    def check_header(self):
+        """The clock leaves with the page below the dock and comes back with it."""
+        if self.name != "chromecast": return
+        def clock():
+            time.sleep(1)
+            return any(n.get("resource-id", "").endswith("/clock") for n in self.tree().iter("node"))
+        self.home()
+        require(clock(), "Home has no clock")
+        self.key("KEYCODE_DPAD_DOWN")
+        require(not clock(), "Clock stayed over the apps below the dock")
+        self.shot("below-dock")
+        self.key("KEYCODE_DPAD_UP")
+        require(clock(), "Clock did not return with the dock")
+        self.checks.append("Clock and top buttons leave below the dock and return")
+
+    def check_idle_clock(self):
+        """Leaves Home alone until its clock opens: a crash there once looped every idle period."""
+        if self.name != "chromecast": return
+        profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
+        minutes = profile["preferences"].get("home_idle_clock_minutes", profile["theme"].get("home_idle_clock_minutes", 0))
+        if not minutes: return
+        self.home()
+        pid = self.shell("pidof " + PACKAGE).strip()
+        deadline = time.monotonic() + minutes * 60 + 20
+        def clock(): return any(n.get("resource-id", "").endswith("/idleScreen") for n in self.tree().iter("node"))
+        while not clock():
+            require(self.shell("pidof " + PACKAGE).strip() == pid, "Home crashed while opening the idle clock")
+            require(time.monotonic() < deadline, "Idle clock did not open")
+            time.sleep(2)
+        time.sleep(5)
+        self.shot("idle-clock")
+        require(clock() and self.shell("pidof " + PACKAGE).strip() == pid, "Idle clock crashed")
+        self.key("KEYCODE_BACK")
+        time.sleep(1)
+        require(not clock(), "A key did not close the idle clock")
+        self.wait_screen(self.target["home"])
+        self.checks.append("Idle clock opens over the wallpaper and returns to Home without a crash")
 
     def check_theme_library(self, before, catalog):
         tree = self.theme_library()
@@ -326,6 +469,14 @@ class Device:
                 "Retired wallpaper settings still visible")
         self.checks.append("D-pad settings entry available and retired wallpaper settings absent")
         self.feature_menus()
+        self.check_wallpaper_showcase(before)
+        self.check_dock_title()
+        self.check_top_menus()
+        self.check_header()
+        self.check_idle_clock()
+        # Right after an update Android only verifies Home; with the use recorded above it compiles the hot code.
+        compiled = self.shell("cmd package compile -m speed -f " + PACKAGE)
+        require("Success" in compiled, "TV refused to compile Home: " + compiled)
         if catalog:
             self.check_theme_library(before, catalog)
         else:
@@ -421,7 +572,8 @@ def main():
     report = {"status": "failed", "devices_requested": selected, "hardware": "not run" if args.offline else {}, "output": str(output.relative_to(ROOT))}
     try:
         if not args.skip_host_tests:
-            for name, directory, pattern in [("repository-tests", "tests", "test*.py"), ("profile-tests", "personal/device-profiles", "test_*.py"), ("verification-tests", "personal/verification", "test_*.py")]:
+            command(output / "repository-tests.log", [sys.executable, "personal/verification/repository_tests.py"], env)
+            for name, directory, pattern in [("profile-tests", "personal/device-profiles", "test_*.py"), ("verification-tests", "personal/verification", "test_*.py")]:
                 command(output / (name + ".log"), [sys.executable, "-m", "unittest", "discover", "-s", directory, "-p", pattern, "-v"], env)
             report["host_tests"] = "passed"
         else: report["host_tests"] = "not run"

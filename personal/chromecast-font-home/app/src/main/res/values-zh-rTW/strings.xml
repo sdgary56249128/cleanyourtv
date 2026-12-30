@@ -2,12 +2,6 @@
 <resources>
     <string name="font_choice">字體 · %1$s</string>
     <string name="font_picker_title">首頁與待機字體</string>
-    <string-array name="personal_font_names">
-        <item>原本字體 · Outfit</item>
-        <item>報紙襯線</item>
-        <item>古英文報頭 · 細筆畫</item>
-    </string-array>
-    <string name="weekly_wallpapers">每週壁紙組合</string>
     <string name="system_info_title">系統資訊</string>
     <string name="refresh_readings">重新讀取</string>
     <string name="network_offline">離線</string>
@@ -18,9 +12,7 @@
     <string name="profile_saved">已建立首頁本機備份</string>
     <string name="profile_failed">備份操作失敗\n%1$s</string>
     <string name="confirm_profile_restore">要還原已儲存的首頁設定嗎？</string>
-    <string name="git_profile_help">由已配對的 Mac 將首頁設定匯出到每台裝置的 Git 設定檔，保存主題、字體、App 排序與快捷鍵。\n\n最近同步提交  %1$s</string>
-    <string-array name="weekly_wallpaper_modes"><item>每週一自動換組</item><item>固定星空 A 組</item><item>固定自然 B 組</item><item>全部壁紙輪播</item></string-array>
-    <string-array name="profile_actions"><item>建立本機備份</item><item>還原本機備份</item><item>Git 備份狀態</item></string-array>
+    <string-array name="profile_actions"><item>建立本機備份</item><item>還原本機備份</item></string-array>
     <string name="open_nas_player">開啟 VLC（NAS 影音）</string>
     <string name="open_tailscale">開啟 Tailscale</string>
     <string name="open_adguard">開啟 AdGuard</string>
@@ -28,4 +20,7 @@
     <string name="dock_blur_setting">磨砂玻璃強度</string>
     <string name="focus_glow_setting">焦點光暈強度</string>
     <string-array name="effect_levels"><item>關閉</item><item>輕度</item><item>中度</item><item>強烈</item></string-array>
+    <string name="wallpaper_showcase_setting">全螢幕桌布展示（頂端再按上鍵）</string>
+    <string name="vpn_adguard_on">AdGuard 已開啟</string>
+    <string name="vpn_tailscale_on">Tailscale 已開啟</string>
 </resources>

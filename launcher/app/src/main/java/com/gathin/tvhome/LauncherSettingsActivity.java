@@ -26,6 +26,8 @@ public class LauncherSettingsActivity extends Activity {
         super.attachBaseContext(LauncherLocale.wrap(base));   // locale
     }
 
+    /** With EXTRA_REORDER: change the dock instead of the order. */
+    static final String EXTRA_DOCK = "com.gathin.tvhome.extra.DOCK_FROM_SETTINGS";
     static final String EXTRA_REORDER = "com.gathin.tvhome.extra.REORDER_FROM_SETTINGS";
     private SharedPreferences choices;
     private final TextView[] columnChoices = new TextView[4];

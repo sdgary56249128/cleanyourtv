@@ -10,7 +10,7 @@ import android.widget.TextView;
 /** The personal font choice survives theme changes and APK updates. */
 final class FontChoice {
     private static final String KEY = "personal_home_font";
-    static final String[] VALUES = {"original", "serif", "blackletter"};
+    static final String[] VALUES = {"original", "serif"};
 
     private FontChoice() {}
 
@@ -30,7 +30,6 @@ final class FontChoice {
 
     static Typeface face(Context context, int index) {
         if (index == 1) return Typeface.create("serif", Typeface.NORMAL);
-        if (index == 2) return context.getResources().getFont(R.font.unifraktur_maguntia);
         return null;
     }
 

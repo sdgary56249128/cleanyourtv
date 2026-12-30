@@ -168,4 +168,5 @@
     <string name="brightness_choice">Wallpaper brightness</string>
     <string name="rotation_sequential">Sequential</string>
     <string name="rotation_shuffle">Shuffle</string>
+    <string name="wallpaper_showcase_description">Wallpaper display. Press down, back or select to return.</string>
 </resources>

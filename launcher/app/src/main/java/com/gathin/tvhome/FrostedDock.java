@@ -17,6 +17,8 @@ final class FrostedDock {
     private final Matrix transform = new Matrix();
     private final int[] rootLocation = new int[2];
     private final int[] parentLocation = new int[2];
+    /** The copy Home draws now, for pages opened over it; null without a picture or with the blur off. */
+    static Bitmap latest;
     private Bitmap bitmap;
     private BitmapShader shader;
 
@@ -54,6 +56,7 @@ final class FrostedDock {
 
     void set(Bitmap next) {
         bitmap = next;
+        latest = next;
         shader = next == null ? null : new BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         paint.setShader(shader);
     }

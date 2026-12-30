@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_buttons">リモコンのボタン</string>
+    <string name="remote_press_names">短押し|長押し</string>
+    <string name="idle_clock_choice">待機時計までの時間</string>
+    <string name="rotation_choice">壁紙の切り替え間隔</string>
+    <string name="rotation_order">壁紙の切り替え順</string>
+    <string name="brightness_choice">壁紙の明るさ</string>
+    <string name="rotation_sequential">順番</string>
+    <string name="rotation_shuffle">ランダム</string>
+    <string name="wallpaper_showcase_description">壁紙の表示。下、戻る、決定キーでホームに戻ります。</string>
+</resources>

@@ -107,4 +107,5 @@
     <string name="brightness_choice">桌布背景亮度</string>
     <string name="rotation_sequential">依序輪播</string>
     <string name="rotation_shuffle">隨機輪播</string>
+    <string name="wallpaper_showcase_description">桌布展示，按下、返回或確定可回首頁。</string>
 </resources>

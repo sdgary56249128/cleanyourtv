@@ -39,21 +39,21 @@ public final class SystemInfoActivity extends Activity {
         rows.setOrientation(LinearLayout.VERTICAL);
         int padding = Math.round(32 * getResources().getDisplayMetrics().density);
         rows.setPadding(padding, padding, padding, padding);
+        scroll.setBackground(FrostedPage.background());
         scroll.addView(rows);
-        TextView title = new TextView(this);
-        title.setText(R.string.system_info_title);
-        title.setTextSize(26);
-        title.setTextColor(-1);
+        TextView title = SettingsStyle.text(this, getString(R.string.system_info_title), 27, -1);
+        title.setPadding(0, 0, 0, padding / 2);
         rows.addView(title);
-        readings = new TextView(this);
-        readings.setTextSize(18);
-        readings.setTextColor(-1);
-        readings.setPadding(0, padding / 2, 0, padding / 2);
-        TextView refresh = new TextView(this, null, 0, R.style.SettingsRow);
-        refresh.setText(R.string.refresh_readings);
+        readings = SettingsStyle.text(this, "", 15, 0xE6FFFFFF);
+        readings.setPadding(padding * 3 / 4, padding / 2, padding * 3 / 4, padding / 2);
+        readings.setLineSpacing(0, 1.15f);
+        readings.setBackground(FrostedPage.panel(this));
+        TextView refresh = SettingsStyle.button(this, getString(R.string.refresh_readings));
         refresh.setOnClickListener(view -> refresh());
-        rows.addView(refresh, new LinearLayout.LayoutParams(-1, padding * 2));
-        rows.addView(readings);
+        rows.addView(refresh, line());
+        LinearLayout.LayoutParams sheet = new LinearLayout.LayoutParams(-1, -2);
+        sheet.setMargins(0, padding / 4, 0, padding / 2);
+        rows.addView(readings, sheet);
         addAppShortcut(rows, R.id.personalNasShortcut, R.string.open_nas_player, "org.videolan.vlc", padding);
         addAppShortcut(rows, R.id.personalTailscaleShortcut, R.string.open_tailscale, "com.tailscale.ipn", padding);
         addAppShortcut(rows, R.id.personalAdguardShortcut, R.string.open_adguard, "com.adguard.android", padding);
@@ -74,16 +74,21 @@ public final class SystemInfoActivity extends Activity {
     }
 
     private void addShortcut(LinearLayout rows, int id, int label, Intent launch, int padding) {
-        TextView row = new TextView(this, null, 0, R.style.SettingsRow);
+        TextView row = SettingsStyle.button(this, getString(label));
         row.setId(id);
-        row.setText(label);
         row.setOnClickListener(view -> {
             try { startActivity(launch); }
             catch (ActivityNotFoundException | SecurityException unavailable) {
                 Toast.makeText(this, getString(R.string.cant_open, getString(label)), Toast.LENGTH_SHORT).show();
             }
         });
-        rows.addView(row, new LinearLayout.LayoutParams(-1, padding * 2));
+        rows.addView(row, line());
+    }
+
+    private LinearLayout.LayoutParams line() {
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, SettingsStyle.dp(this, 52));
+        line.bottomMargin = SettingsStyle.dp(this, 7);
+        return line;
     }
 
     private void refresh() {

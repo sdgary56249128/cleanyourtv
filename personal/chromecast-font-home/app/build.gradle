@@ -18,16 +18,20 @@ tasks.register('referenceSources', Sync) {
         original.delete()
         // Reuse the shared wallpaper players and their existing minute ticks.
         def patches = [
+            // Every picture the owner sent is shown, whatever its file size, count or pixels: a big one is only decoded smaller.
+            'WallpaperRotation.java': [
+                [' && entry.length() <= 10 * 1024 * 1024', ''],
+                ['                if (result.size() == 100) break;\n', '']
+            ],
+            // The single wallpaper keeps its place in the rotation once photos from a phone join it.
+            'Config.java': [
+                ['if (wallpapers.isEmpty() && wallpaper != null) wallpapers.add(wallpaper);', 'if (wallpaper != null) wallpapers.add(wallpaper);']
+            ],
             'WallpaperPlayer.java': [
-                ['if (moods.isEmpty()) return files;', 'List<File> weekly = WeeklyWallpapers.select(root.getContext(), files);\n        if (moods.isEmpty()) return weekly;'],
-                ['WallpaperMood.select(files, moods,', 'WallpaperMood.select(weekly, moods,']
+                ['if (!WallpaperSize.accepted(width / sample, height / sample)) return null;', 'while (!WallpaperSize.accepted(width / sample, height / sample) && sample < 64) sample *= 2;']
             ],
             'ClockScene.java': [
-                ['File current = WallpaperRotation.find(rotation, shown);', 'List<File> weekly = playable();\n            File current = WallpaperRotation.find(weekly, shown);'],
-                ['wallpaperFile = current != null ? current : rotation.get(0);', 'wallpaperFile = current != null ? current : weekly.get(0);'],
-                ['if (shownMs < rotationMs) return;', 'if (shownMs < rotationMs && WallpaperRotation.find(playable(), wallpaperFile.getName()) != null) return;'],
-                ['if (moods.isEmpty()) return rotation;', 'List<File> weekly = WeeklyWallpapers.select(content.getContext(), rotation);\n        if (moods.isEmpty()) return weekly;'],
-                ['WallpaperMood.select(rotation, moods,', 'WallpaperMood.select(weekly, moods,']
+                ['if (!WallpaperSize.accepted(width / sample, height / sample)) return null;', 'while (!WallpaperSize.accepted(width / sample, height / sample) && sample < 64) sample *= 2;']
             ]
         ]
         addThemeLibrary(new File(generatedJava.get().asFile, 'com/gathin/tvhome'))
@@ -78,10 +82,12 @@ tasks.register('personalManifest') {
     doLast {
         def manifest = new groovy.util.XmlParser(false, false).parse(new File(reference, 'AndroidManifest.xml'))
         def queries = manifest.queries[0]
-        ['org.videolan.vlc', 'com.tailscale.ipn', 'com.adguard.android'].each { name ->
+        ['org.videolan.vlc', 'com.tailscale.ipn', 'com.adguard.android', 'com.gathin.tvhome.helper'].each { name ->
             queries.appendNode('package', ['android:name': name])
         }
         queries.appendNode('intent').appendNode('action', ['android:name': 'android.settings.INTERNAL_STORAGE_SETTINGS'])
+        // Lets the Wi-Fi menu ask for a fresh list of nearby networks.
+        manifest.appendNode('uses-permission', ['android:name': 'android.permission.CHANGE_WIFI_STATE'])
         def application = manifest.application[0]
         [['.MainActivity', '.FontHomeActivity'], ['.LauncherSettingsActivity', '.FontSettingsActivity'],
          ['.ClockActivity', '.FontClockActivity']].each { pair ->
@@ -93,9 +99,11 @@ tasks.register('personalManifest') {
             activity.'intent-filter'.toList().each { filter -> activity.remove(filter); alias.append(filter) }
         }
         application.appendNode('activity', ['android:name': '.ThemeLibraryActivity', 'android:exported': 'false', 'android:screenOrientation': 'landscape'])
-        application.appendNode('activity', ['android:name': '.VideoSettingsActivity', 'android:exported': 'false', 'android:screenOrientation': 'landscape'])
-        application.appendNode('provider', ['android:name': '.VideoFileProvider', 'android:exported': 'true',
-            'android:authorities': 'com.gathin.tvhome.video', 'android:permission': 'android.permission.WRITE_SECURE_SETTINGS'])
+        application.appendNode('activity', ['android:name': '.WallpaperGalleryActivity', 'android:exported': 'false',
+            'android:screenOrientation': 'landscape'])
+        // Checks the caller's signature itself (WallpaperInbox).
+        application.appendNode('provider', ['android:name': '.WallpaperInbox', 'android:exported': 'true',
+            'android:authorities': 'com.gathin.tvhome.wallpapers'])
         application.appendNode('activity', ['android:name': '.SystemInfoActivity', 'android:exported': 'false',
             'android:screenOrientation': 'landscape'])
         application.appendNode('provider', ['android:name': '.ProfileProvider', 'android:exported': 'true',
@@ -115,20 +123,23 @@ android {
         applicationId 'com.gathin.tvhome'
         minSdk 26
         targetSdk 34
-        versionCode 28
-        versionName '3.8-custom'
+        resourceConfigurations += ['en', 'zh-rTW', 'ja']
+        versionCode 43
+        versionName '4.6-up-to-clock'
         manifestPlaceholders = [bootListing: 'false', launcherProcessName: 'com.gathin.tvhome']
     }
     sourceSets {
         main {
             java.srcDir generatedJava
             java.srcDir rootProject.file('../shared-home/src/main/java')
+            java.exclude '**/Video*.java'   // the video background is Sony's
             res.srcDir rootProject.file('../shared-home/src/main/res')
             res.srcDir new File(reference, 'res')
             manifest.srcFile generatedManifest
         }
         test.java.srcDir rootProject.file('../../launcher/app/src/test/java')
         test.java.srcDir rootProject.file('../shared-home/src/test/java')
+        test.java.exclude '**/VideoFilesTest.java'
     }
     buildTypes.release {
         minifyEnabled true

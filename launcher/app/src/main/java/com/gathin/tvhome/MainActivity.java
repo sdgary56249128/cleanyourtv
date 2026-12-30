@@ -23,6 +23,7 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
@@ -33,6 +34,7 @@ import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
 import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
@@ -126,7 +128,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private long idleClockMs;
     /** Back on Home opens ClockActivity (config.xml, back_opens_clock). */
     private boolean backOpensClock;
-    private final Runnable showIdleClock = () -> startActivity(new Intent(this, ClockActivity.class));
+    private final Runnable showIdleClock = this::openIdleClock;
     private String liveTvAction;
     private String liveTvInputId;
     /** The app library is on (config.xml, app_library): only then can the tile menu take an app off Home. */
@@ -145,6 +147,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private RecyclerView grid;
     private FrameLayout root;
     private WallpaperPlayer wallpaperPlayer;
+    private View showcaseReturnFocus;
     private GlassView glass;
     private View ambient;
     private TextView heroName;
@@ -228,6 +231,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean iconOnlyVpn;
     private Drawable.ConstantState vpnPlainBackground;
     private ColorStateList vpnPlainInk;
+    /** The face btnVpn shows with icon_only_vpn, null for the standard lock. */
+    private VpnFace vpnFace;
     private SpringAnimation springX, springY;
     private float glassTargetX, glassTargetY;
     // How far the grid has scrolled the glass. springY works without it, in grid content space, so a
@@ -416,6 +421,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override
         public void onAvailable(@NonNull Network network) {
             handler.post(MainActivity.this::updateWifiLabel);
+        }
+
+        /** The address that tells VPN apps apart can arrive after onAvailable. */
+        @Override
+        public void onLinkPropertiesChanged(@NonNull Network network, @NonNull LinkProperties link) {
+            if (iconOnlyVpn) handler.post(MainActivity.this::updateWifiLabel);
         }
 
         @Override
@@ -668,6 +679,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     return true;
                 }
                 if (dockRow && getPosition(child) < COLUMNS) return false;
+                if (headerLift > 0) {
+                    // The page moves as one: the dock goes to the top edge and the rows under it open out; a row too
+                    // deep for that is brought in from the bottom.
+                    int dockTop = child.getTop() - getPosition(child) / COLUMNS * child.getHeight() - (int) (18 * density);
+                    int by = Math.max(dockTop - (int) (PAGE_TOP_DP * density), child.getBottom() - getHeight() + (int) (20 * density));
+                    if (by == 0) return false;
+                    if (immediate || reducedMotion || !animations) parent.scrollBy(0, by);
+                    else parent.smoothScrollBy(0, by);
+                    return true;
+                }
                 int top = child.getTop() + rect.top;
                 int bottom = top + rect.height();
                 // A row already fully on screen stays put, even inside the bottom padding (the last row
@@ -724,7 +745,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
         int rowsBelowDock = cfg.rowsBelowDock;
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int h = b - t;
+            int h = b - t - headerLift;
             // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
             int inner = (r - l) - grid.getPaddingLeft() - grid.getPaddingRight();
             int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
@@ -743,8 +764,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // A single row never shows the names under its tiles (the title above the row names the app), so the
             // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
             if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
-            if (grid.getPaddingTop() != want) {
-                grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
+            want += headerLift;
+            // Room to scroll the dock to the top edge even with a single row under it.
+            int below = headerLift == 0 ? grid.getPaddingBottom()
+                    : Math.max((int) (40 * density), b - t - (int) (PAGE_TOP_DP * density) - dockRow - itemH);
+            if (grid.getPaddingTop() != want || grid.getPaddingBottom() != below) {
+                grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), below);
                 // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
                 // row cannot scroll vertically, and the layout request made from inside this layout pass is
                 // dropped, so lay the row out again on the next frame. The glass and the title were placed for the
@@ -767,6 +792,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // padding, leaving the glass at the XML design size until a key is pressed.
             grid.post(this::refitGlass);
         });
+
+        if (headerScrollsAway() && dockRow && !singleRow) letHeaderScroll();
 
         // The wallpaper caption sits on the screen, not in the grid: fade it while the grid is scrolled away from
         // the dock, so its text never lies over the tiles.
@@ -925,7 +952,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             makeIconOnly(btnVpn);
         }
         btnSettings.setOnLongClickListener(v -> {
-            showSettingsMenu();
+            holdSettings();
             return true;
         });
 
@@ -934,7 +961,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean rtlMenuBar = getResources().getBoolean(R.bool.rtl_menu_bar);
         View.OnKeyListener pillKeys = (v, keyCode, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                if (event.getRepeatCount() == 0 && !reordering && openPopup == null && cardPrompt == null) {
+                    enterWallpaperShowcase(v);
+                }
+                return true;
+            }
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                 // Back to the dock tile Up came from, not wherever the focus finder lands.
                 focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
@@ -942,7 +974,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : firstTopButton().getId();
             int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
-            int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
+            int rightButton = rtlMenuBar ? firstButton : lastTopButton();
             if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
@@ -953,6 +985,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnReorder.setOnKeyListener(pillKeys);
         btnLibraryTop.setOnKeyListener(pillKeys);
         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
+        addTopButtons(pillKeys);
         if (advancedEffects) {
             List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
             pills.addAll(topAppButtons);
@@ -1095,6 +1128,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        leaveWallpaperShowcase(false);
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openLibraryIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
@@ -1206,7 +1240,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
-            getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
+            getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true)
+                    .putExtra(LauncherSettingsActivity.EXTRA_DOCK, data.getBooleanExtra(LauncherSettingsActivity.EXTRA_DOCK, false));
             // The old activity must not consume the pending action, or rebuild a second time in onResume.
             settingsRecreationPending = true;
             settingsRevision = settingsRevision();
@@ -1218,7 +1253,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing()
                 || !getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) return;
         getIntent().removeExtra(LauncherSettingsActivity.EXTRA_REORDER);
-        toggleReorder();
+        if (dockRow && getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_DOCK, false)) startDockEdit();
+        else toggleReorder();
     }
 
     /** Rebuilds the tiles (and the module cards), then puts focus back where it was. */
@@ -1339,15 +1375,28 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         restartIdleClock();
     }
 
+    private void openIdleClock() {
+        if (showIdleClock()) endReorder();
+        else startActivity(new Intent(this, ClockActivity.class));
+    }
+
+    /** Whether Up from the top buttons opens the idle clock in place of the full-screen wallpaper. */
+    boolean upOpensIdleClock() { return false; }
+
+    /** A personal build may show its own clock over Home; false opens the clock screen. */
+    boolean showIdleClock() { return false; }
+
     private void restartIdleClock() {
         root.removeCallbacks(showIdleClock);
-        if (resumed && idleClockMs > 0) root.postDelayed(showIdleClock, idleClockMs);
+        if (resumed && idleClockMs > 0 && (wallpaperPlayer == null || !wallpaperPlayer.isShowcaseVisible()))
+            root.postDelayed(showIdleClock, idleClockMs);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         resumed = false;
+        leaveWallpaperShowcase(false);
         inFront = false;
         // No UP reaches a paused Home, so a vendor-key hold it saw go down would still open its app later.
         // Only Home's own share is dropped: a key service that saw the same DOWN keeps its hold.
@@ -1429,7 +1478,60 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final ViewTreeObserver.OnGlobalFocusChangeListener glassFocusListener = (oldF, newF) -> {
         boolean onTile = newF != null && newF.getId() == R.id.card;
         if (!onTile) hideGlass();
+        if (!onTile && newF != null && dockTitleFollowsFocus()) hideHero();
     };
+
+    /** The blurred wallpaper behind {@code view}, as the dock shows it; false when there is none. */
+    boolean drawFrost(Canvas canvas, View view, RectF shape, float radius) {
+        return wallpaperPlayer != null && wallpaperPlayer.drawFrost(canvas, view, shape, radius);
+    }
+
+    /** A personal build adds its own top buttons here; the keys keep focus inside the bar like the others. */
+    void addTopButtons(View.OnKeyListener keys) {}
+
+    /** The button at the end of the bar, where Right stops. */
+    int lastTopButton() { return R.id.btnSettings; }
+
+    /** Holding OK on Settings. */
+    void holdSettings() { showSettingsMenu(); }
+
+    /** Whether the clock and the top buttons leave with the page below the dock; the reference Home keeps them in place. */
+    boolean headerScrollsAway() { return false; }
+
+    /** headerScrollsAway: how much of the grid's top edge lies under the header, 0 when the header stays. */
+    private int headerLift;
+    private static final float PAGE_TOP_DP = 28;
+
+    /** Gives the grid the whole screen, its top padding keeping the dock where it was, and moves the header with it. */
+    private void letHeaderScroll() {
+        View header = (View) clockBlock.getParent(), frame = (View) grid.getParent(), page = (View) frame.getParent();
+        header.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int lift = b + (int) (10 * density), height = page.getHeight();
+            LinearLayout.LayoutParams place = (LinearLayout.LayoutParams) frame.getLayoutParams();
+            if (lift == headerLift && place.height == height) return;
+            headerLift = lift;
+            place.weight = 0;
+            place.height = height;
+            place.topMargin = -b;
+            frame.post(() -> { frame.setLayoutParams(place); grid.requestLayout(); });
+        });
+        RecyclerView.OnScrollListener follow = new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                RecyclerView.ViewHolder first = rv.findViewHolderForAdapterPosition(0);
+                int gone = header.getBottom();
+                int shift = first == null ? gone : Math.max(0, Math.min(gone,
+                        rv.getPaddingTop() - rv.getLayoutManager().getDecoratedTop(first.itemView)));
+                header.setTranslationY(-shift);
+                header.setAlpha(Math.max(0f, 1f - shift / (gone * .6f)));
+            }
+        };
+        grid.addOnScrollListener(follow);
+        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> follow.onScrolled(grid, 0, 0));
+    }
+
+    /** Whether the big name above the dock goes while a top button has the focus; the reference Home keeps it. */
+    boolean dockTitleFollowsFocus() { return false; }
 
     private void onStorageMounted() {
         if (!waitingForStorage) return;
@@ -1498,10 +1600,44 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * - a tile carried: arrows move it; Back (or OK) puts it down and the mode stays on for the next one.
      * Other keys (volume, Home) pass through; leaving the launcher ends the mode and saves.
      */
+    private void enterWallpaperShowcase(View previous) {
+        if (!getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE)
+                .getBoolean(WallpaperPlayer.SHOWCASE_KEY, false)) return;
+        if (upOpensIdleClock()) { openIdleClock(); return; }
+        if (wallpaperPlayer != null && wallpaperPlayer.showShowcase()) {
+            showcaseReturnFocus = previous;
+            root.removeCallbacks(showIdleClock);
+        }
+    }
+
+    private void leaveWallpaperShowcase(boolean restoreFocus) {
+        if (wallpaperPlayer == null || !wallpaperPlayer.isShowcaseVisible()) return;
+        wallpaperPlayer.hideShowcase();
+        if (restoreFocus) {
+            if (showcaseReturnFocus != null && showcaseReturnFocus.isShown()) showcaseReturnFocus.requestFocus();
+            else if (grid != null) focusTile(lastFocused);
+        }
+        showcaseReturnFocus = null;
+        restartIdleClock();
+    }
+
+    private boolean handleShowcaseKey(KeyEvent event) {
+        if (wallpaperPlayer == null || !wallpaperPlayer.isShowcaseVisible()) return false;
+        int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE
+                || code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (event.getAction() == KeyEvent.ACTION_UP) leaveWallpaperShowcase(true);
+            return true;
+        }
+        // The other arrow keys keep the wallpaper on screen. Volume and media keys retain their normal routing.
+        return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         // A real key, not onUserInteraction: that also runs when the firmware starts Live TV over Home at power-on.
         if (event.getAction() == KeyEvent.ACTION_DOWN) HomeKeyService.keyOnHome();
+        if (handleShowcaseKey(event)) return true;
         if (homeIgnoreChannelKeys && RemoteKeys.isChannelKey(event.getKeyCode())) return true;
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window, so their
         // "hold:" entries run here too or nowhere. Only while resumed: onPause releases Home's holds, and a DOWN
@@ -1840,7 +1976,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         // Home screen: Back goes nowhere, unless back_opens_clock is on.
-        if (backOpensClock) startActivity(new Intent(this, ClockActivity.class));
+        if (backOpensClock) openIdleClock();
     }
 
     // ---- glass highlight -------------------------------------------------------------------------
@@ -3043,12 +3179,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         try {
             ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);
             boolean wifi = false, ethernet = false;
+            vpnLink = null;
             // All networks, not just the active one: with a VPN up the active network is the VPN itself.
             for (Network net : cm != null ? cm.getAllNetworks() : new Network[0]) {
                 NetworkCapabilities caps = cm.getNetworkCapabilities(net);
                 if (caps == null) continue;
                 if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
                     vpn = true;
+                    vpnLink = cm.getLinkProperties(net);
                     continue;
                 }
                 if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue;
@@ -3267,24 +3405,60 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * The network pill opens the VPN app when one is configured and installed, otherwise Wi-Fi settings. With
      * vpn_pill the VPN app has its own pill, so this one always opens Wi-Fi settings.
      */
-    private void openNetworkPill() {
+    void openNetworkPill() {
         Intent i = vpnPill ? null : vpnAppIntent();
         open(i != null ? i : systemIntent(Settings.ACTION_WIFI_SETTINGS));
     }
 
     /** vpn_app's launch intent, or null when none is set or it is not installed. */
     private Intent vpnAppIntent() {
-        if (vpnApp.isEmpty()) return null;
-        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(vpnApp);
-        return i != null ? i : getPackageManager().getLaunchIntentForPackage(vpnApp);
+        return launchIntent(vpnApp);
+    }
+
+    private Intent launchIntent(String app) {
+        if (app.isEmpty()) return null;
+        Intent i = getPackageManager().getLeanbackLaunchIntentForPackage(app);
+        return i != null ? i : getPackageManager().getLaunchIntentForPackage(app);
+    }
+
+    /** The link of the VPN that is up, as last read by updateWifiLabel. */
+    private LinkProperties vpnLink;
+
+    /** How a build that tells VPN apps apart shows one on the round VPN button (icon_only_vpn). */
+    static final class VpnFace {
+        final String app;
+        final int label, icon, color;
+
+        /** @param app the package OK opens, or "" for vpn_app; color marks the focused button's icon */
+        VpnFace(String app, int label, int icon, int color) {
+            this.app = app;
+            this.label = label;
+            this.icon = icon;
+            this.color = color;
+        }
+    }
+
+    /** The face for the VPN that is up, or null for the standard lock. Personal builds override it. */
+    VpnFace vpnFace(LinkProperties link) {
+        return null;
+    }
+
+    /** The same glass as its neighbours, white while focused; only the icon takes the VPN's colour then. */
+    private void showVpnFace(VpnFace face) {
+        btnVpn.setContentDescription(getString(face.label));
+        btnVpn.setBackground(vpnPlainBackground.newDrawable());
+        btnVpn.setCompoundDrawablesRelativeWithIntrinsicBounds(face.icon, 0, 0, 0);
+        btnVpn.setCompoundDrawableTintList(new ColorStateList(
+                new int[][]{new int[]{android.R.attr.state_focused}, new int[0]}, new int[]{face.color, 0xFFFFFFFF}));
     }
 
     /**
      * vpn_pill: the VPN app, where it is switched on and off. Without one installed, the App library to pick from, or
      * Android's VPN settings when the theme turned the library off.
      */
-    private void openVpnPill() {
-        Intent i = vpnAppIntent();
+    void openVpnPill() {
+        Intent i = vpnFace != null ? launchIntent(vpnFace.app) : null;
+        if (i == null) i = vpnAppIntent();
         if (i != null || !appLibraryEnabled) {
             open(i != null ? i : systemIntent(Settings.ACTION_VPN_SETTINGS));
             return;
@@ -3304,8 +3478,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (focused) (btnWifi.getVisibility() == View.VISIBLE ? btnWifi : firstTopButton()).requestFocus();
             return;
         }
-        if (state != vpnPillState) {
+        VpnFace face = iconOnlyVpn && state == VpnBadge.PILL_UP ? vpnFace(vpnLink) : null;
+        if (state != vpnPillState || face != vpnFace) {
             vpnPillState = state;
+            vpnFace = face;
+            if (face != null) {
+                showVpnFace(face);
+                btnVpn.setVisibility(View.VISIBLE);
+                return;
+            }
             boolean up = state == VpnBadge.PILL_UP;
             // The state colour at rest (the pill is an outline then), the contrasting ink on the solid focused fill.
             ColorStateList ink = new ColorStateList(

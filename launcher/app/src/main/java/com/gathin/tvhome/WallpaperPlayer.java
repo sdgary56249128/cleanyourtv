@@ -31,6 +31,8 @@ import java.util.concurrent.Executors;
 
 /** Displays and rotates a theme's local wallpaper images while Home is visible. */
 final class WallpaperPlayer {
+    static final String SHOWCASE_KEY = "wallpaper_showcase_enabled";
+    private ImageView showcase;
     private final FrameLayout root;
     private final ImageView image;
     private final int backgroundColor;
@@ -155,6 +157,7 @@ final class WallpaperPlayer {
     /** Drops the wallpaper texture when Home is hidden and Android asks the process to free memory. */
     void releaseForMemoryPressure() {
         if (current == null) return;
+        hideShowcase();
         image.setImageDrawable(null);
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
@@ -178,6 +181,7 @@ final class WallpaperPlayer {
     void close() {
         active = false;
         closed = true;
+        hideShowcase();
         decoder.shutdownNow();
     }
 
@@ -312,7 +316,35 @@ final class WallpaperPlayer {
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
         image.setImageBitmap(bitmap);
+        if (showcase != null) showcase.setImageBitmap(bitmap);
         if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
+    }
+
+    /** Reuses the displayed bitmap and keeps its original aspect ratio. */
+    boolean showShowcase() {
+        if (current == null || showcase != null) return false;
+        ImageView view = new ImageView(root.getContext());
+        view.setId(R.id.wallpaperShowcase);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        view.setBackgroundColor(android.graphics.Color.BLACK);
+        view.setImageBitmap(current);
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(true);
+        view.setContentDescription(root.getContext().getString(R.string.wallpaper_showcase_description));
+        view.setElevation(100 * root.getResources().getDisplayMetrics().density);
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        showcase = view;
+        view.requestFocus();
+        return true;
+    }
+
+    boolean isShowcaseVisible() { return showcase != null; }
+
+    void hideShowcase() {
+        if (showcase == null) return;
+        root.removeView(showcase);
+        showcase.setImageDrawable(null);
+        showcase = null;
     }
 
     boolean drawFrost(Canvas canvas, View parent, android.graphics.RectF rect, float radius) {

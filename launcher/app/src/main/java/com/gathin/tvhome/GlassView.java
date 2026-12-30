@@ -30,11 +30,15 @@ public class GlassView extends View {
     /** glass_style rim or halo: no sheen and no fill, only the crisp rim (and, for halo, a lighter outer glow). */
     private boolean flat;
     private boolean halo;
+    /** The personal Home draws its own light around the tile (personal_focus_style 1), so the thin rings stay off. */
+    static final String STYLE_KEY = "personal_focus_style";
+    private final boolean ownLight;
 
     public GlassView(Context context, AttributeSet attrs) {
         super(context, attrs);
         glowStrength = Math.max(0, Math.min(150, context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
                 .getInt(FrostedDock.GLOW_KEY, 100)));
+        ownLight = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).getInt(STYLE_KEY, 0) == 1;
         density = getResources().getDisplayMetrics().density;
         radius = 20f * density;
         rim.setStyle(Paint.Style.STROKE);
@@ -47,8 +51,12 @@ public class GlassView extends View {
         setLayerType(LAYER_TYPE_HARDWARE, null);
     }
 
+    /** The last accent, 0 for white. */
+    int accent;
+
     /** Tints the rim and the outer glow; 0 restores the plain white glass. */
     void setAccent(int argb) {
+        accent = argb;
         if (argb == 0) {
             glowRgb = 0xFFFFFF;
             glowAlpha = 0x30;
@@ -92,7 +100,7 @@ public class GlassView extends View {
         // Outer glow: thin rings across the inset, each a little fainter, so it fades out smoothly. Three wide
         // strokes left visible bands once the glow took an app's colour at a stronger alpha. The hardware layer
         // caches the result, so the rings cost one draw, not one per frame of the spring.
-        if (glowStrength > 0 && (!flat || halo)) {
+        if (glowStrength > 0 && !ownLight && (!flat || halo)) {
             int rings = 12;
             float step = inset / rings;
             int alpha = Math.min(255, (flat ? glowAlpha / 2 : glowAlpha) * glowStrength / 100);

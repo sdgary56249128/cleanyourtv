@@ -31,15 +31,19 @@ final class HomeProfile {
             "inputs_connected_only", "inputs_cec_state_only", "wallpaper_captions"));
     private static final Set<String> NUMBERS = new HashSet<>(Arrays.asList(
             "columns", "rows_below_dock", "dock_opacity", "home_idle_clock_minutes",
-            "wallpaper_rotation_minutes", "wallpaper_dim", FrostedDock.BLUR_KEY, FrostedDock.GLOW_KEY));
-    private static final Set<String> BOOLEANS = new HashSet<>(Arrays.asList("animations", "advanced_effects"));
+            "wallpaper_rotation_minutes", "wallpaper_dim", FrostedDock.BLUR_KEY, FrostedDock.GLOW_KEY, GlassView.STYLE_KEY, IdleScreen.KEY));
+    private static final Set<String> BOOLEANS = new HashSet<>(Arrays.asList("animations", WallpaperPlayer.SHOWCASE_KEY, WeatherCapsule.KEY, IdleScreen.UP_KEY, FontHomeActivity.KEEP_VPN_KEY));
     private static final Set<String> STRINGS = new HashSet<>(Arrays.asList(
-            "clock_format", "wallpaper_choice", "wallpaper_order", "open_on_start", "personal_home_font",
-            WeeklyWallpapers.KEY));
-    // Profiles exported before version 25 may carry this retired preference.
-    private static final String LEGACY_DEPTH = "wallpaper_depth";
+            "clock_format", "wallpaper_choice", "wallpaper_order", "open_on_start", "personal_home_font"));
+    // Older profiles may carry these; the features are gone, so they are accepted and left out.
+    private static final Set<String> RETIRED = new HashSet<>(Arrays.asList("wallpaper_depth", "weekly_wallpaper_mode", "advanced_effects"));
 
     private HomeProfile() {}
+
+    /** Clears what removed features left behind, so an old choice cannot go on working unseen. */
+    static void forgetRetired(SharedPreferences prefs) {
+        for (String key : RETIRED) if (prefs.contains(key)) prefs.edit().remove(key).apply();
+    }
 
     private static Set<String> keys(JSONObject object) {
         Set<String> result = new TreeSet<>();
@@ -72,8 +76,7 @@ final class HomeProfile {
             for (String key : new TreeSet<>(saved.getAll().keySet())) {
                 if (allowed(key)) prefs.put(key, saved.getAll().get(key));
             }
-            prefs.put("personal_home_font", FontChoice.VALUES[FontChoice.selected(context)])
-                    .put(WeeklyWallpapers.KEY, WeeklyWallpapers.mode(context));
+            prefs.put("personal_home_font", FontChoice.VALUES[FontChoice.selected(context)]);
             Order order = Order.load(Order.file(context));
             if (order == null) order = new Order(Order.dockKey(config.dockApps), java.util.Collections.emptyList());
             JSONArray wallpapers = new JSONArray();
@@ -93,9 +96,10 @@ final class HomeProfile {
         JSONObject prefs = profile.getJSONObject("preferences");
         for (String key : keys(prefs)) {
             Object value = prefs.get(key);
-            boolean valid = allowed(key) || LEGACY_DEPTH.equals(key);
+            boolean valid = allowed(key) || RETIRED.contains(key);
             if (NUMBERS.contains(key)) valid &= value instanceof Integer && (Integer) value >= -1 && (Integer) value <= 1440;
             else if (BOOLEANS.contains(key)) valid &= value instanceof Boolean;
+            else if ("advanced_effects".equals(key)) valid &= value instanceof Boolean;
             else valid &= value instanceof String && ((String) value).length() <= 256;
             if (!valid) throw new JSONException("Invalid preference: " + key);
         }
@@ -175,7 +179,7 @@ final class HomeProfile {
         for (String key : prefs.getAll().keySet()) if (allowed(key)) edit.remove(key);
         JSONObject values = profile.getJSONObject("preferences");
         for (String key : keys(values)) {
-            if (LEGACY_DEPTH.equals(key)) continue;
+            if (RETIRED.contains(key)) continue;
             Object value = values.get(key);
             if (value instanceof Boolean) edit.putBoolean(key, (Boolean) value);
             else if (value instanceof Integer) edit.putInt(key, (Integer) value);

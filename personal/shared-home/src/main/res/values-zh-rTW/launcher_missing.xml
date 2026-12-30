@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="good_forenoon">早安</string>
+    <string name="festival_dussehra_greeting">十勝節快樂</string>
+    <string name="festival_diwali_greeting">排燈節快樂</string>
+    <string name="festival_halloween_greeting">萬聖節快樂</string>
+    <string name="storage_gb_whole">%1$.0f GB</string>
+    <string name="storage_gb_decimal">%1$.1f GB</string>
+    <string name="rows_below_dock_label">釘選列下方顯示排數</string>
+    <string name="wallpaper_label">桌布</string>
+    <string name="wallpaper_state">桌布：%1$s</string>
+    <string name="wallpaper_none">不使用桌布</string>
+    <string name="wallpaper_applied">已更換桌布</string>
+    <string name="wallpaper_theme_default">預設</string>
+    <string name="quick_picture">顯示</string>
+    <string name="quick_network">網路</string>
+    <string name="quick_apps">App</string>
+    <string name="quick_apps_hint">重新啟用</string>
+    <string name="race_kicker">第 %1$d 站 · %2$s · %3$s</string>
+    <string name="race_kicker_no_place">第 %1$d 站 · %2$s</string>
+    <string name="race_next">%2$s後 %1$s</string>
+    <string name="race_lights_out">%1$s後起跑</string>
+    <string name="race_live">%1$s · 進行中</string>
+    <string name="race_finished">比賽結束</string>
+    <string name="race_practice_1">第一次練習</string>
+    <string name="race_practice_2">第二次練習</string>
+    <string name="race_practice_3">第三次練習</string>
+    <string name="race_sprint_qualifying">衝刺排位賽</string>
+    <string name="race_sprint">衝刺賽</string>
+    <string name="race_qualifying">排位賽</string>
+    <string name="race_race">正賽</string>
+    <string name="race_practice_1_short">練習 1</string>
+    <string name="race_practice_2_short">練習 2</string>
+    <string name="race_practice_3_short">練習 3</string>
+    <string name="race_sprint_qualifying_short">衝排</string>
+    <string name="race_sprint_short">衝刺</string>
+    <string name="race_qualifying_short">排位</string>
+    <string name="race_race_short">正賽</string>
+    <string name="race_countdown_minutes">%1$d 分鐘</string>
+    <string name="race_countdown_hours">%1$d 小時 %2$d 分</string>
+    <string name="race_countdown_days">%1$d 天 %2$d 小時</string>
+</resources>

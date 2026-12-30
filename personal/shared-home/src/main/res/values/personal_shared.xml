@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_video_title">Video background</string>
+    <string name="video_enable">Turn on video background</string>
+    <string name="video_disable">Turn off video background</string>
+    <string name="video_choose">Choose an MP4 (up to 128 MB)</string>
+    <string name="video_home">Back to Home</string>
+    <string name="video_pick_first">Choose an MP4 first</string>
+    <string name="video_import_title">Import a video</string>
+    <string name="video_no_picker">This TV has no file picker. Import an MP4 of up to 128 MB from a computer, then turn it on here.</string>
+    <string name="video_is_on">On</string>
+    <string name="video_is_off">Off</string>
+    <string name="video_status">%1$s · silent loop, stops in other apps\n%2$s</string>
+    <string name="video_imported">Video imported (%1$d KB)</string>
+    <string name="video_missing">No video yet</string>
+    <string name="video_importing">Importing…</string>
+    <string name="video_done">Video imported</string>
+    <string name="video_failed">Import failed. Choose a local MP4 of up to 128 MB.</string>
+    <string name="theme_library_title">Theme library</string>
+</resources>

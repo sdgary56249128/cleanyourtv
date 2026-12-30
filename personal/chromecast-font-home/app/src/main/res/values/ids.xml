@@ -4,4 +4,20 @@
     <item type="id" name="personalTailscaleShortcut" />
     <item type="id" name="personalAdguardShortcut" />
     <item type="id" name="personalStorageShortcut" />
+    <item type="id" name="personalShowcaseChoice" />
+    <item type="id" name="personalGalleryChoice" />
+    <item type="id" name="personalTransferChoice" />
+    <item type="id" name="personalWeatherChoice" />
+    <item type="id" name="weatherCapsule" />
+    <item type="id" name="galleryAdd" />
+    <item type="id" name="galleryUse" />
+    <item type="id" name="galleryDelete" />
+    <item type="id" name="galleryPicture" />
+    <item type="id" name="personalPlaceChoice" />
+    <item type="id" name="btnTasks" />
+    <item type="id" name="personalHaloChoice" />
+    <item type="id" name="personalKeepVpnChoice" />
+    <item type="id" name="personalVpnPasswordChoice" />
+    <item type="id" name="personalIdleChoice" />
+    <item type="id" name="idleScreen" />
 </resources>

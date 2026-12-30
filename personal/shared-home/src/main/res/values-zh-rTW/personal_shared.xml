@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="personal_video_title">影片背景</string>
+    <string name="video_enable">啟用影片背景</string>
+    <string name="video_disable">停用影片背景</string>
+    <string name="video_choose">選擇 MP4 影片（最多 128 MB）</string>
+    <string name="video_home">返回首頁</string>
+    <string name="video_pick_first">請先選擇 MP4 影片</string>
+    <string name="video_import_title">匯入影片</string>
+    <string name="video_no_picker">這台電視沒有影片檔案選擇器。可由電腦匯入 128 MB 以內的 MP4，再使用此頁開關影片背景。</string>
+    <string name="video_is_on">目前開啟</string>
+    <string name="video_is_off">目前關閉</string>
+    <string name="video_status">%1$s · 靜音循環，進入其他 App 時停止\n%2$s</string>
+    <string name="video_imported">已匯入影片（%1$d KB）</string>
+    <string name="video_missing">尚未匯入影片</string>
+    <string name="video_importing">正在匯入影片…</string>
+    <string name="video_done">影片已匯入</string>
+    <string name="video_failed">匯入失敗，請選擇 128 MB 以內的本機 MP4</string>
+    <string name="theme_library_title">主題庫</string>
+</resources>
