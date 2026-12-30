@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">スマホから転送</string>
+    <string name="transfer_scan">スマホのカメラで読み取り</string>
+    <string name="transfer_same_wifi">同じ Wi‑Fi が必要 · この画面を開いている間だけ使えます\n%1$s</string>
+    <string name="transfer_no_network">先にテレビを Wi‑Fi に接続してください</string>
+    <string name="transfer_receiving">受信中：%1$s</string>
+    <string name="transfer_failed">受信できませんでした：%1$s</string>
+    <string name="transfer_to_wallpapers">壁紙に追加しました：%1$s</string>
+    <string name="transfer_to_downloads">「ダウンロード」に保存しました：%1$s</string>
+    <string name="transfer_no_space">空き容量が足りません：ファイル %1$s、空き %2$s</string>
+    <string name="transfer_not_picture">JPG、PNG、WebP の画像ではありません</string>
+    <string name="transfer_no_app">このファイルを開けるアプリがありません</string>
+    <string name="transfer_files">「ダウンロード」に届いたファイル</string>
+    <string name="transfer_empty">まだファイルがありません</string>
+    <string name="transfer_open">開く</string>
+    <string name="transfer_install">インストール</string>
+    <string name="transfer_delete">削除</string>
+    <string name="transfer_delete_question">%1$s を削除しますか？</string>
+    <string name="transfer_back">戻る</string>
+    <string-array name="page_words">
+        <item>ja</item><item>テレビへ送る</item>
+        <item>壁紙の写真</item><item>JPG、PNG、WebP。元の画質のまま</item>
+        <item>動画、APK、その他のファイル</item><item>テレビの「ダウンロード」に保存</item>
+        <item>転送中はテレビの転送画面を開いたままにしてください。</item><item>送信しました</item><item>送信できませんでした。テレビの画面は開いていますか？</item>
+    </string-array>
+    <string name="close_service">アプリを閉じる</string>
+    <string name="close_service_description">実行中のアプリの画面で閉じるときだけ、テレビのアプリ情報で「強制停止」を押します。他のアプリは読み取りません。</string>
+    <string name="tasks_closing">%1$s を終了しています</string>
+    <string name="tasks_close_all">すべて閉じる</string>
+    <string name="tasks_hint">決定：開く · 上：これを閉じる · 下：すべて閉じる</string>
+    <string name="tasks_memory">メモリ   使用 %1$s／全体 %2$s</string>
+    <string name="tasks_freed">%1$s を解放しました</string>
+    <string name="tasks_none">実行中のアプリはありません</string>
+    <string name="tasks_kept">%1$s   · すべて閉じても残ります</string>
+    <string name="tasks_only_kept">VPN アプリだけが実行中です（残します）</string>
+    <string name="tasks_no_service">先に「ユーザー補助」で「アプリを閉じる」をオンにしてください</string>
+    <string name="tasks_not_allowed">実行中のアプリを読み取る許可がまだありません</string>
+    <plurals name="tasks_count"><item quantity="other">%d 個のアプリが実行中</item></plurals>
+</resources>

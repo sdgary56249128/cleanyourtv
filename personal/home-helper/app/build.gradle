@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+// The look (fonts and SettingsStyle) comes from Home's own sources, so both apps stay alike.
+def launcher = rootProject.file('../../launcher/app/src/main')
+def sharedJava = layout.buildDirectory.dir('generated/shared/java')
+def sharedRes = layout.buildDirectory.dir('generated/shared/res')
+tasks.register('sharedJavaSources', Sync) {
+    from(new File(launcher, 'java')) { include 'com/gathin/tvhome/UiFont.java' }
+    from(rootProject.file('../shared-home/src/main/java')) { include 'com/gathin/tvhome/SettingsStyle.java' }
+    into sharedJava
+}
+tasks.register('sharedResources', Sync) {
+    from(new File(launcher, 'res')) { include 'font/**', 'values/fonts.xml' }
+    into sharedRes
+}
+
+android {
+    namespace 'com.gathin.tvhome'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.gathin.tvhome.helper'
+        minSdk 29
+        targetSdk 34
+        resourceConfigurations += ['en', 'zh-rTW', 'ja']
+        versionCode 4
+        versionName '1.3'
+    }
+    sourceSets.main {
+        java.srcDir sharedJava
+        res.srcDir sharedRes
+    }
+    buildTypes.release {
+        minifyEnabled true
+        shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), rootProject.file('../../launcher/app/proguard-rules.pro')
+        // Home only answers an app with its own signature: both are signed with the same key.
+        signingConfig signingConfigs.debug
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'sharedJavaSources', 'sharedResources' }
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

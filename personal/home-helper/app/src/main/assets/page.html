@@ -1,0 +1,23 @@
+<!doctype html><html lang="{{0}}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{1}}</title>
+<style>
+body{margin:0;min-height:100vh;background:linear-gradient(135deg,#1b2a4a,#0a1122) fixed;color:#fff;font:17px/1.5 -apple-system,Roboto,"Noto Sans TC",sans-serif}
+main{max-width:520px;margin:auto;padding:32px 20px}h1{font-size:26px;font-weight:600;margin:0 0 20px}
+label{display:block;padding:18px 20px;margin-bottom:12px;border-radius:16px;background:#ffffff1f;border:1px solid #ffffff33}
+label:active{background:#ffffff40}label b{display:block;font-weight:600}label span,.note{font-size:14px;color:#ffffffa6}input{display:none}
+.file{padding:12px 4px;border-bottom:1px solid #ffffff1f;overflow-wrap:anywhere}.file i{display:block;height:4px;margin-top:8px;border-radius:2px;background:#ffffff26}
+.file i u{display:block;height:4px;width:0;border-radius:2px;background:#7fd0ff}.ok u{background:#5fd48a!important}.bad em{color:#ff9b9b}.file em{font-style:normal;font-size:14px;color:#ffffffa6}
+</style>
+<main><h1>{{1}}</h1>
+<label><b>{{2}}</b><span>{{3}}</span><input type="file" multiple accept="image/jpeg,image/png,image/webp" data-to="wallpaper"></label>
+<label><b>{{4}}</b><span>{{5}}</span><input type="file" multiple data-to="download"></label>
+<p class="note">{{6}}</p><div id="list"></div></main>
+<script>
+const key=new URLSearchParams(location.search).get('k'),list=document.getElementById('list');let queue=Promise.resolve();
+function send(file,to){const row=document.createElement('div');row.className='file';row.append(file.name+' ');
+const note=document.createElement('em'),bar=document.createElement('i'),fill=document.createElement('u');bar.append(fill);row.append(note,bar);list.prepend(row);
+return ()=>new Promise(done=>{const x=new XMLHttpRequest();x.open('POST','/upload?k='+key+'&to='+to+'&name='+encodeURIComponent(file.name));
+x.upload.onprogress=e=>{const p=Math.round(e.loaded/e.total*100);fill.style.width=p+'%';note.textContent=p+'%'};
+const end=(ok,text)=>{row.classList.add(ok?'ok':'bad');if(ok)fill.style.width='100%';note.textContent=text;done()};
+x.onload=()=>end(x.status===200,x.status===200?'{{7}}':x.responseText||'{{8}}');x.onerror=()=>end(false,'{{8}}');x.send(file)})}
+document.querySelectorAll('input').forEach(i=>i.onchange=()=>{for(const f of i.files){const go=send(f,i.dataset.to);queue=queue.then(go)}i.value=''});
+</script></html>

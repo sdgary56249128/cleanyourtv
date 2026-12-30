@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">手機傳檔</string>
+    <string name="transfer_scan">用手機相機掃描</string>
+    <string name="transfer_same_wifi">需要同一個 Wi‑Fi · 這個畫面開著才能傳\n%1$s</string>
+    <string name="transfer_no_network">請先把電視連上 Wi‑Fi</string>
+    <string name="transfer_receiving">正在接收 %1$s</string>
+    <string name="transfer_failed">沒有收完：%1$s</string>
+    <string name="transfer_to_wallpapers">已加入桌布：%1$s</string>
+    <string name="transfer_to_downloads">已存到「下載」：%1$s</string>
+    <string name="transfer_no_space">空間不足：檔案 %1$s，電視剩 %2$s</string>
+    <string name="transfer_not_picture">不是 JPG、PNG 或 WebP 圖片</string>
+    <string name="transfer_no_app">電視上沒有能開啟這個檔案的 App</string>
+    <string name="transfer_files">已傳到「下載」的檔案</string>
+    <string name="transfer_empty">還沒有檔案</string>
+    <string name="transfer_open">開啟</string>
+    <string name="transfer_install">安裝</string>
+    <string name="transfer_delete">刪除</string>
+    <string name="transfer_delete_question">要刪除 %1$s 嗎？</string>
+    <string name="transfer_back">返回</string>
+    <string-array name="page_words">
+        <item>zh-Hant-TW</item><item>傳到電視</item>
+        <item>桌布照片</item><item>JPG、PNG、WebP，保留原檔</item>
+        <item>影片、APK 和其他檔案</item><item>存到電視的「下載」資料夾</item>
+        <item>傳檔時請讓電視停在「手機傳檔」畫面。</item><item>已傳送</item><item>沒有傳成功，電視的傳檔畫面還開著嗎？</item>
+    </string-array>
+    <string name="close_service">關閉 App</string>
+    <string name="close_service_description">只在你於多工畫面關閉 App 時，到電視的應用程式頁按「強制停止」。不讀取其他 App。</string>
+    <string name="tasks_closing">正在關閉 %1$s</string>
+    <string name="tasks_close_all">關閉全部</string>
+    <string name="tasks_hint">確定：開啟 · 上：關閉這個 · 下：關閉全部</string>
+    <string name="tasks_memory">記憶體   已用 %1$s／共 %2$s</string>
+    <string name="tasks_freed">釋放了 %1$s</string>
+    <string name="tasks_none">沒有執行中的 App</string>
+    <string name="tasks_kept">%1$s   · 關閉全部時保留</string>
+    <string name="tasks_only_kept">只剩 VPN App 在執行，會保留</string>
+    <string name="tasks_no_service">請先在「無障礙」開啟「關閉 App」</string>
+    <string name="tasks_not_allowed">還沒有授權讀取執行中的 App</string>
+    <plurals name="tasks_count"><item quantity="other">%d 個執行中的 App</item></plurals>
+</resources>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transfer_title">Phone transfer</string>
+    <string name="transfer_scan">Scan with your phone\'s camera</string>
+    <string name="transfer_same_wifi">Same Wi-Fi only · works while this screen is open\n%1$s</string>
+    <string name="transfer_no_network">Connect the TV to Wi-Fi first</string>
+    <string name="transfer_receiving">Receiving %1$s</string>
+    <string name="transfer_failed">Not received: %1$s</string>
+    <string name="transfer_to_wallpapers">Added to wallpapers: %1$s</string>
+    <string name="transfer_to_downloads">Saved to Download: %1$s</string>
+    <string name="transfer_no_space">Not enough space: the file is %1$s, %2$s is free</string>
+    <string name="transfer_not_picture">Not a JPG, PNG or WebP picture</string>
+    <string name="transfer_no_app">No app on this TV opens this file</string>
+    <string name="transfer_files">Received in Download</string>
+    <string name="transfer_empty">Nothing here yet</string>
+    <string name="transfer_open">Open</string>
+    <string name="transfer_install">Install</string>
+    <string name="transfer_delete">Delete</string>
+    <string name="transfer_delete_question">Delete %1$s?</string>
+    <string name="transfer_back">Back</string>
+    <string-array name="page_words">
+        <item>en</item><item>Send to TV</item>
+        <item>Wallpaper pictures</item><item>JPG, PNG or WebP; originals are kept</item>
+        <item>Videos, APKs and other files</item><item>Go to the TV\u2019s Download folder</item>
+        <item>Keep the transfer screen open on the TV.</item><item>Sent</item><item>Not sent. Is the TV\u2019s screen still open?</item>
+    </string-array>
+    <string name="close_service">Close apps</string>
+    <string name="close_service_description">Presses Force stop on the TV\'s app page, only when you close an app in Running apps. It reads no other app.</string>
+    <string name="tasks_closing">Closing %1$s</string>
+    <string name="tasks_close_all">Close all</string>
+    <string name="tasks_hint">OK opens · Up closes this one · Down for Close all</string>
+    <string name="tasks_memory">Memory   %1$s of %2$s used</string>
+    <string name="tasks_freed">%1$s freed</string>
+    <string name="tasks_none">No apps running</string>
+    <string name="tasks_kept">%1$s   · stays on with Close all</string>
+    <string name="tasks_only_kept">Only VPN apps are running; they stay on</string>
+    <string name="tasks_no_service">Turn on \u201cClose apps\u201d under Accessibility first</string>
+    <string name="tasks_not_allowed">Not allowed to see running apps yet</string>
+    <plurals name="tasks_count"><item quantity="one">%d app running</item><item quantity="other">%d apps running</item></plurals>
+</resources>
