@@ -172,8 +172,12 @@ public final class FontHomeActivity extends MainActivity {
     @Override boolean headerScrollsAway() { return true; }
 
     private final ViewTreeObserver.OnGlobalFocusChangeListener focusLight = (before, now) -> {
-        if (now != null && now.getId() == R.id.card) halo.play(moving);
-        else halo.stop();
+        if (now == null || now.getId() != R.id.card) { halo.stop(); return; }
+        // The same key may move the page: then the light waits for the end of that, instead of blooming twice.
+        halo.hold();
+        halo.post(() -> {
+            if (idle == null && now.isFocused() && grid.getScrollState() == RecyclerView.SCROLL_STATE_IDLE) halo.play(moving);
+        });
     };
 
     @Override public void onTileFocused(int position, View card) {
@@ -364,40 +368,49 @@ public final class FontHomeActivity extends MainActivity {
         bar.getLocationOnScreen(at);
         int x = left, y = at[1] + bar.getHeight() + SettingsStyle.dp(this, 8);
         menu = new GlassMenu(this, weather.title(), at[0] + bar.getWidth() - left);
-        menu.show(weather.view(), week, x, y, weather.ink(), () -> pickRegion(x, y));
+        menu.show(weather.view(), week, x, y, weather.ink(), () -> pickRegion(false));
     }
 
-    /** The weather's place without a way through the settings: a region, then its cities; Back goes one step back. */
-    private void pickRegion(int x, int y) {
+    /** The weather's place without a way through the settings: a region, then its cities, in the same card; Back goes one page back. */
+    private void pickRegion(boolean back) {
         String[] regions = getResources().getStringArray(R.array.place_regions), names = getResources().getStringArray(R.array.place_names);
         int[] counts = getResources().getIntArray(R.array.place_counts);
         int now = place();
-        closeMenu();
-        menu = new GlassMenu(this, getString(R.string.settings_place));
-        menu.back = this::openWeek;
-        menu.row(null, 0, getString(R.string.place_automatic), now < 0 ? "✓" : "", () -> choosePlace(null, getString(R.string.place_automatic)));
-        for (int i = 0, from = 0; i < regions.length; from += counts[i++]) {
-            int first = from, count = counts[i];
-            String region = regions[i];
+        String automatic = getString(R.string.place_automatic), from = back ? region : null;
+        menu.page(getString(R.string.settings_place));
+        menu.back = this::backToWeek;
+        menu.row(null, 0, automatic, now < 0 ? "✓" : "", () -> choosePlace(null, automatic));
+        for (int i = 0, at = 0; i < regions.length; at += counts[i++]) {
+            int first = at, count = counts[i];
+            String name = regions[i];
             boolean here = now >= first && now < first + count;
-            if (here) menu.start = region;
-            menu.row(null, 0, region, (here ? names[now] + "   " : "") + "›", () -> pickCity(region, first, count, x, y));
+            if (here && from == null) menu.start = name;
+            menu.row(null, 0, name, (here ? names[now] + "   " : "") + "›", () -> pickCity(name, first, count));
         }
-        menu.show(weather.view(), x, y);
+        if (from != null) menu.start = from;
+        menu.turn(back);
     }
 
-    private void pickCity(String region, int first, int count, int x, int y) {
+    /** The region whose cities were last open. */
+    private String region;
+
+    private void pickCity(String region, int first, int count) {
         String[] names = getResources().getStringArray(R.array.place_names), spots = getResources().getStringArray(R.array.place_spots);
         int now = place();
-        closeMenu();
-        menu = new GlassMenu(this, region);
-        menu.back = () -> pickRegion(x, y);
+        this.region = region;
+        menu.page(region);
+        menu.back = () -> pickRegion(true);
         for (int i = first; i < first + count; i++) {
             String name = names[i], spot = spots[i];
             if (i == now) menu.start = name;
             menu.row(null, 0, name, i == now ? "✓" : "", () -> choosePlace(spot, name));
         }
-        menu.show(weather.view(), x, y);
+        menu.turn(false);
+    }
+
+    private void backToWeek() {
+        View week = weather.week();
+        if (week == null) menu.close(); else menu.read(weather.title(), week);
     }
 
     /** The chosen place in the list, or -1 for automatic. */
@@ -407,9 +420,11 @@ public final class FontHomeActivity extends MainActivity {
     }
 
     private void choosePlace(String spot, String name) {
+        GlassMenu card = menu;
+        card.state(name, "…");
         weather.choose(spot, name, () -> {
             ClockZone.apply(findViewById(R.id.root));   // an automatic place may only be known now
-            if (weather.view().isFocused() && hasWindowFocus() && idle == null) openWeek();
+            if (menu == card && card.showing()) backToWeek();
         });
         ClockZone.apply(findViewById(R.id.root));
     }

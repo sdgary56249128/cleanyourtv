@@ -26,7 +26,7 @@
     </string-array>
     <string name="close_service">關閉 App</string>
     <string name="close_service_description">只在你於多工畫面關閉 App 時，到電視的應用程式頁按「強制停止」。在 VPN 選單選 AdGuard 時，會按下它的開關。不讀取其他 App。</string>
-    <string name="tasks_closing">正在關閉 %1$s</string>
+    <string name="tasks_closing">正在關閉…</string>
     <string name="tasks_close_all">關閉全部</string>
     <string name="tasks_hint">確定：開啟 · 上：關閉這個 · 下：關閉全部</string>
     <string name="tasks_show_kept">確定：也顯示保留的 App · 下：回到卡片</string>

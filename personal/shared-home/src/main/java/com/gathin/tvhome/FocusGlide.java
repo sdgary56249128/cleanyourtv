@@ -26,15 +26,18 @@ final class FocusGlide extends View implements ViewTreeObserver.OnGlobalFocusCha
     /** @param window the scrolling part of {@code page}; the outline stays inside it while its line scrolls in */
     FocusGlide(Context context, ViewGroup page, View window, boolean moving) { this(context, page, window, moving, SettingsStyle.LINE); }
 
-    FocusGlide(Context context, ViewGroup page, View window, boolean moving, int corner) {
+    FocusGlide(Context context, ViewGroup page, View window, boolean moving, int corner) { this(context, page, window, moving, corner, 0xFFFFFFFF); }
+
+    /** @param ink the outline's colour: white, or dark on light glass */
+    FocusGlide(Context context, ViewGroup page, View window, boolean moving, int corner, int ink) {
         super(context);
         this.page = page;
         this.window = window;
         this.moving = moving;
         radius = SettingsStyle.dp(context, corner);
-        // The white outline marks the focus; the fill stays faint for the text's sake.
-        fill.setColor(0x24FFFFFF);
-        rim.setColor(0xFFFFFFFF);
+        // The outline marks the focus; the fill stays faint for the text's sake.
+        fill.setColor(ink & 0x24FFFFFF);
+        rim.setColor(ink);
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(SettingsStyle.dp(context, 2));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

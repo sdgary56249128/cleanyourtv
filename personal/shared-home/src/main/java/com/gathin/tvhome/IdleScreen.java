@@ -89,11 +89,14 @@ final class IdleScreen extends FrameLayout {
             addView(content, params);
         }
         GlassClock.unclipped(time, date, content);
-        count = line(16);
-        GlassClock.shade(count, 5, 0x99000000);
+        count = line(15);
+        // The weather's capsule: on a white picture a shadow alone leaves the white numbers unreadable.
+        count.setBackground(WeatherCapsule.shade(home, 18));
+        count.setGravity(Gravity.CENTER);
+        count.setPadding(dp(15), 0, dp(15), 0);
         count.setAlpha(0);
-        LayoutParams counted = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        counted.setMargins(0, 0, dp(48), dp(40));
+        LayoutParams counted = new LayoutParams(-2, dp(36), Gravity.BOTTOM | Gravity.END);
+        counted.setMargins(0, 0, dp(48), dp(48));   // on the clock capsule's lower edge
         addView(count, counted);
         forget = () -> count.animate().alpha(0).setDuration(SettingsStyle.MOVE_MS).start();
         ClockFormat.apply(this, clockFormat);

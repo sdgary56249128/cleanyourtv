@@ -58,9 +58,7 @@ final class WeatherCapsule {
         android.content.res.ColorStateList ink = new android.content.res.ColorStateList(
                 new int[][]{{android.R.attr.state_focused}, {}}, new int[]{0xFF101A2C, 0xFFFFFFFF});
         view.setTextColor(ink);
-        // The icons have colours of their own, which only the white capsule of the focus takes away.
         view.setOnFocusChangeListener((sky, focused) -> {
-            view.setCompoundDrawableTintList(focused ? ink : null);
             if (!focused) view.post(() -> { if (!view.isFocused()) view.setFocusable(false); });
         });
         view.setDefaultFocusHighlightEnabled(false);
@@ -90,7 +88,7 @@ final class WeatherCapsule {
 
     private void refresh() { refresh(null); }
 
-    /** Another place from now on; {@code ready} runs once its weather is here. */
+    /** Another place from now on; {@code ready} runs once its weather is here, or is known not to come. */
     void choose(String spot, String name, Runnable ready) {
         SharedPreferences.Editor edit = context.getSharedPreferences("weather", Context.MODE_PRIVATE).edit();
         (spot == null ? edit.remove(CHOSEN) : edit.putString(CHOSEN, spot)).apply();
@@ -110,7 +108,7 @@ final class WeatherCapsule {
             if (place != null) try { answer = context.getContentResolver().call(Uri.parse(HELPER), "weather", place, null); }
             catch (RuntimeException noHelper) { /* not installed, or updating */ }
             if (answer == null) {
-                if (ready != null) main.post(() -> { latest = null; if (active) show(); });
+                if (ready != null) main.post(() -> { latest = null; if (active) { show(); ready.run(); } });
                 return;
             }
             Bundle found = answer;
@@ -185,7 +183,7 @@ final class WeatherCapsule {
             boolean known = codes[i] != Integer.MIN_VALUE;
             android.widget.ImageView sky = new android.widget.ImageView(context);
             if (known) sky.setImageResource(icon(kind(codes[i]), true));
-            if (light) sky.setColorFilter(ink);
+            sky.setSelected(light);   // the icon keeps its colours, in the tone for light glass
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(30), dp(30));
             size.topMargin = dp(6);
             day.addView(sky, size);

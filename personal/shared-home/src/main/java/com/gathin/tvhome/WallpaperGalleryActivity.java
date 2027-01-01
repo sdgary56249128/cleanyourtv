@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.util.LruCache;
 import android.view.Gravity;
@@ -29,6 +28,8 @@ public final class WallpaperGalleryActivity extends Activity {
     private static final int COLUMNS = 4;
     private final List<File> files = new ArrayList<>();
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
+    /** The opened picture does not wait behind the thumbnails. */
+    private final ExecutorService opener = Executors.newSingleThreadExecutor();
     private final LruCache<String, Bitmap> thumbnails = new LruCache<String, Bitmap>(16 * 1024 * 1024) {
         @Override protected int sizeOf(String name, Bitmap bitmap) { return bitmap.getByteCount(); }
     };
@@ -36,7 +37,7 @@ public final class WallpaperGalleryActivity extends Activity {
     private FrameLayout root;
     private RecyclerView grid;
     private TextView all, none, empty;
-    private View preview;
+    private volatile View preview;
     private boolean moving;
     private int opened = -1;
 
@@ -90,7 +91,7 @@ public final class WallpaperGalleryActivity extends Activity {
         if (preview == null) reload();
     }
 
-    @Override protected void onDestroy() { decoder.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { decoder.shutdownNow(); opener.shutdownNow(); super.onDestroy(); }
 
     @Override public void onBackPressed() { if (preview != null) closePreview(); else super.onBackPressed(); }
 
@@ -111,6 +112,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 ? getString(R.string.gallery_chosen, getString(R.string.wallpaper_none)) : getString(R.string.wallpaper_none));
         empty.setVisibility(files.isEmpty() ? View.VISIBLE : View.GONE);
         grid.getAdapter().notifyDataSetChanged();
+        Thumbnails.ahead(this, files);
     }
 
     private void used() {
@@ -129,6 +131,7 @@ public final class WallpaperGalleryActivity extends Activity {
         cover.setClickable(true);
         ImageView picture = new ImageView(this);
         picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        picture.setImageBitmap(thumbnails.get(file.getName()));   // at once, until the sharp one is read
         cover.addView(picture, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER);
@@ -148,9 +151,10 @@ public final class WallpaperGalleryActivity extends Activity {
         root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         bar.getChildAt(0).requestFocus();
         int width = getResources().getDisplayMetrics().widthPixels;
-        decoder.execute(() -> {
-            Bitmap bitmap = decode(file, width);
-            runOnUiThread(() -> { if (preview == cover) picture.setImageBitmap(bitmap); });
+        opener.execute(() -> {
+            if (preview != cover) return;   // closed again meanwhile
+            Bitmap bitmap = Thumbnails.decode(file, width);
+            runOnUiThread(() -> { if (preview == cover && bitmap != null) picture.setImageBitmap(bitmap); });
         });
     }
 
@@ -174,6 +178,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private void delete(File file) {
+        Thumbnails.forget(this, file);   // by its date and size, so before it is gone
         if (!file.delete()) { Toast.makeText(this, R.string.gallery_delete_failed, Toast.LENGTH_LONG).show(); return; }
         thumbnails.remove(file.getName());
         if (file.getName().equals(prefs.getString(ThemeLibrary.wallpaperKey(this), null))) prefs.edit().remove(ThemeLibrary.wallpaperKey(this)).commit();
@@ -240,7 +245,8 @@ public final class WallpaperGalleryActivity extends Activity {
             picture.setImageBitmap(ready);
             if (ready != null) return;
             decoder.execute(() -> {
-                Bitmap bitmap = decode(file, dp(240));
+                if (!file.getName().equals(picture.getTag())) return;   // scrolled past; it is asked for again when it comes back
+                Bitmap bitmap = Thumbnails.get(WallpaperGalleryActivity.this, file);
                 if (bitmap == null) return;
                 runOnUiThread(() -> {
                     thumbnails.put(file.getName(), bitmap);
@@ -248,25 +254,6 @@ public final class WallpaperGalleryActivity extends Activity {
                 });
             });
         }
-    }
-
-    /** Roughly {@code width} pixels wide, upright; null for a file Android cannot read. */
-    private static Bitmap decode(File file, int width) {
-        try {
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(file.getPath(), options);
-            int degrees = WallpaperOrientation.degrees(file);
-            int across = WallpaperOrientation.sideways(degrees) ? options.outHeight : options.outWidth;
-            options.inJustDecodeBounds = false;
-            options.inSampleSize = 1;
-            while (across / (options.inSampleSize * 2) >= width) options.inSampleSize *= 2;
-            while (!WallpaperSize.accepted(options.outWidth / options.inSampleSize, options.outHeight / options.inSampleSize)
-                    && options.inSampleSize < 64) options.inSampleSize *= 2;
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
-            Bitmap bitmap = BitmapFactory.decodeFile(file.getPath(), options);
-            return bitmap == null || degrees == 0 ? bitmap : WallpaperOrientation.apply(bitmap, degrees);
-        } catch (RuntimeException | OutOfMemoryError unreadable) { return null; }
     }
 
     private TextView button(LinearLayout bar, int label, Runnable run) {

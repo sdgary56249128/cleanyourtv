@@ -26,7 +26,7 @@
     </string-array>
     <string name="close_service">Close apps</string>
     <string name="close_service_description">Presses Force stop on the TV\'s app page, only when you close an app in Running apps. Also turns AdGuard\'s main switch on when you choose it in the VPN menu. It reads no other app.</string>
-    <string name="tasks_closing">Closing %1$s</string>
+    <string name="tasks_closing">Closing…</string>
     <string name="tasks_close_all">Close all</string>
     <string name="tasks_hint">OK opens · Up closes this one · Down for Close all</string>
     <string name="tasks_show_kept">OK also shows the apps that stay on · Down for the cards</string>

@@ -70,6 +70,7 @@ public final class WallpaperInbox extends ContentProvider {
         for (int i = 2; target.exists(); i++) target = new File(part.getParentFile(), base + "-" + i + ending);
         if (!part.renameTo(target)) return false;
         changed(context);
+        Thumbnails.ahead(context, java.util.Collections.singletonList(target));
         return true;
     }
 

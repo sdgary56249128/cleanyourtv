@@ -22,12 +22,17 @@ final class GlassMenu {
     /** For a row whose icon is an app's own. */
     static final int OWN_COLOURS = 1;
     private final MainActivity home;
-    private final LinearLayout panel, list;
+    private final LinearLayout panel;
+    private LinearLayout list;
     private final FrameLayout whole;
     private final PopupWindow popup;
     private final boolean moving;
     private boolean leaving, chosen;
-    /** What Back goes to, in place of Home; the title of the row that has the focus first. */
+    private final TextView heading;
+    /** Only in a card that turns its pages in place: what is under the heading, and the colour of its words. */
+    private FrameLayout body;
+    private int ink = 0xFFFFFFFF;
+    /** What Back goes to, in place of closing the card; the title of the row that has the focus first. */
     Runnable back;
     String start;
 
@@ -40,11 +45,10 @@ final class GlassMenu {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(8), dp(14), dp(8), dp(8));
         panel.setBackground(sheet(home, panel));
-        TextView heading = SettingsStyle.text(home, title, 13, 0xCCFFFFFF);
+        heading = SettingsStyle.text(home, title, 13, 0xCCFFFFFF);
         heading.setPadding(dp(18), 0, dp(18), dp(8));
         panel.addView(heading);
-        list = new LinearLayout(home);
-        list.setOrientation(LinearLayout.VERTICAL);
+        list = column();
         whole = new FrameLayout(home);
         whole.addView(panel, new FrameLayout.LayoutParams(-1, -2));
         moving = Config.load(home).animations && android.animation.ValueAnimator.areAnimatorsEnabled();
@@ -52,8 +56,7 @@ final class GlassMenu {
             /** Back and a chosen row both come here: the menu goes the way it came, the keys return to Home at once. */
             @Override public void dismiss() {
                 Runnable before = leaving || chosen ? null : back;
-                back = null;
-                if (before != null) home.getWindow().getDecorView().post(before);
+                if (before != null) { before.run(); return; }   // one page back, in the same card
                 if (leaving || !moving || !isShowing()) { super.dismiss(); return; }
                 leaving = true;
                 setFocusable(false);
@@ -115,7 +118,8 @@ final class GlassMenu {
 
     /** @param tint 0 for a white icon */
     GlassMenu row(Drawable icon, int tint, String title, String state, Runnable run) {
-        list.addView(line(icon, tint, title, state, run), new LinearLayout.LayoutParams(-1, dp(ROW)));
+        // In a card the rows are a little lower, so that the next one shows halfway and says there is more.
+        list.addView(line(icon, tint, title, state, run), new LinearLayout.LayoutParams(-1, dp(body == null ? ROW : 44)));
         return this;
     }
 
@@ -142,7 +146,7 @@ final class GlassMenu {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(22), dp(22));
         params.rightMargin = dp(12);
         row.addView(picture, params);
-        TextView name = SettingsStyle.text(home, title, 16, 0xFFFFFFFF), end = SettingsStyle.text(home, state, 13, 0xCCFFFFFF);
+        TextView name = SettingsStyle.text(home, title, 16, ink), end = SettingsStyle.text(home, state, 13, ink & 0xCCFFFFFF);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         end.setPadding(dp(10), 0, 0, 0);
@@ -150,14 +154,12 @@ final class GlassMenu {
         row.addView(end);
         if (tint != OWN_COLOURS) picture.setColorFilter(tint != 0 ? tint : 0xFFFFFFFF);
         if (icon == null) picture.setVisibility(View.GONE);
-        row.setOnClickListener(view -> { chosen = true; dismiss(); run.run(); });
+        row.setOnClickListener(view -> { if (body == null) { chosen = true; dismiss(); } run.run(); });
         return row;
     }
 
-    void show(View anchor) { show(anchor, -1, -1); }
-
-    /** At this place on the screen, or under {@code anchor} when {@code x} is negative. */
-    void show(View anchor, int x, int y) {
+    /** Under {@code anchor}. */
+    void show(View anchor) {
         ScrollView scroll = new ScrollView(home) {
             // As tall as its rows, until the menu would leave the screen; then it scrolls.
             @Override protected void onMeasure(int w, int h) { super.onMeasure(w, MeasureSpec.makeMeasureSpec(dp(ROW * 5.5f), MeasureSpec.AT_MOST)); }
@@ -167,45 +169,104 @@ final class GlassMenu {
         scroll.addView(list);
         panel.addView(scroll, 1);
         new FocusGlide(home, whole, scroll, moving);
-        if (moving) {
-            whole.setAlpha(0);
-            whole.setScaleX(.94f);
-            whole.setScaleY(.9f);
-        }
-        whole.setPivotX(x < 0 ? popup.getWidth() : 0);
-        whole.setPivotY(0);
-        if (x < 0) popup.showAsDropDown(anchor, 0, dp(10), Gravity.END);
-        else popup.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
+        whole.setPivotX(popup.getWidth());
+        small();
+        popup.showAsDropDown(anchor, 0, dp(10), Gravity.END);
         rise();
         focus(start);
     }
 
-    /** Something to read instead of rows, at this place on the screen; any arrow key or Back closes it, OK runs {@code ok}. */
+    /** A card at this place on the screen with something to read, whose pages turn in place: {@link #read} and {@link #list}. */
     void show(View anchor, View content, int x, int y, int ink, Runnable ok) {
-        ((TextView) panel.getChildAt(0)).setTextColor(ink);
-        if (ink == 0xFFFFFFFF) GlassClock.shade((TextView) panel.getChildAt(0), 4, 0x80000000);
+        this.ink = ink;
+        heading.setTextColor(ink);
+        if (ink == 0xFFFFFFFF) GlassClock.shade(heading, 4, 0x80000000);
         panel.setBackground(new DockGlass(home, panel));
-        panel.addView(content, 1);
-        panel.setFocusable(true);
         panel.setDefaultFocusHighlightEnabled(false);
-        panel.setOnKeyListener((view, code, event) -> {
-            if (code != android.view.KeyEvent.KEYCODE_ENTER && (code < android.view.KeyEvent.KEYCODE_DPAD_UP || code > android.view.KeyEvent.KEYCODE_DPAD_CENTER)) return false;
-            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                dismiss();
-                if (code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER) ok.run();
-            }
-            return true;
-        });
-        if (moving) {
-            whole.setAlpha(0);
-            whole.setScaleX(.94f);
-            whole.setScaleY(.9f);
-        }
+        body = new FrameLayout(home);
+        panel.addView(body, 1);
+        panel.setFocusable(true);
+        keys(ok);
+        body.addView(content);
         whole.setPivotX(0);
-        whole.setPivotY(0);
+        small();
         popup.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
         rise();
         panel.requestFocus();
+    }
+
+    /** Something to read: any arrow key or Back closes the card, OK runs {@code ok}. */
+    private void keys(Runnable ok) {
+        panel.setOnKeyListener((view, code, event) -> {
+            if (code != android.view.KeyEvent.KEYCODE_ENTER && (code < android.view.KeyEvent.KEYCODE_DPAD_UP || code > android.view.KeyEvent.KEYCODE_DPAD_CENTER)) return false;
+            if (!panel.isFocused() || event.getAction() != android.view.KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
+            if (code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER) ok.run(); else dismiss();
+            return true;
+        });
+    }
+
+    /** Back to something to read. */
+    void read(String title, View content) {
+        heading.setText(title);
+        back = null;
+        panel.setFocusable(true);
+        panel.requestFocus();
+        turn(content, -1);
+    }
+
+    /** Starts a page of rows in the open card; {@link #turn(boolean)} shows it. */
+    void page(String title) {
+        heading.setText(title);
+        list = column();
+        start = null;
+    }
+
+    /** The rows come in from the right, or from the left on the way back. The card keeps its size. */
+    void turn(boolean back) {
+        FrameLayout page = new FrameLayout(home);
+        ScrollView scroll = new ScrollView(home);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFocusable(false);
+        scroll.addView(list);
+        page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        // Inside the page, so that it slides along.
+        new FocusGlide(home, page, scroll, moving, SettingsStyle.LINE, ink);
+        if (body.getLayoutParams().height < 0) body.getLayoutParams().height = body.getHeight();
+        turn(page, back ? -1 : 1);
+    }
+
+    private void turn(View next, int side) {
+        View old = body.getChildAt(0);
+        body.addView(next, new FrameLayout.LayoutParams(-1, -1));
+        if (next instanceof FrameLayout) {
+            focus(start);   // before the old page goes, or the focus would look for another place
+            panel.setFocusable(false);
+        }
+        if (old != null) body.removeView(old);
+        if (!moving) return;
+        next.setAlpha(0);
+        next.setTranslationX(side * dp(28));
+        next.animate().alpha(1).translationX(0).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).withLayer().start();
+    }
+
+    /** The state at the end of a row. */
+    void state(String title, String state) {
+        View row = list.findViewWithTag(title);
+        if (row != null) ((TextView) ((ViewGroup) row).getChildAt(2)).setText(state);
+    }
+
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(home);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    private void small() {
+        whole.setPivotY(0);
+        if (!moving) return;
+        whole.setAlpha(0);
+        whole.setScaleX(.94f);
+        whole.setScaleY(.9f);
     }
 
     private void rise() {

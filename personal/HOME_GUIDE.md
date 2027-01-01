@@ -1,6 +1,6 @@
 # 個人版首頁完整說明
 
-整理到首頁 5.9（versionCode 53）與首頁小幫手 1.6（versionCode 10）。這份是總覽，也是 Sony 的安裝清單。
+整理到首頁 5.10（versionCode 54）與首頁小幫手 1.7（versionCode 11）。這份是總覽，也是 Sony 的安裝清單。
 
 數值與樣式見[介面設計規範](DESIGN_GUIDE.md)。細節在各自的說明：[Chromecast 個人版](chromecast-font-home/README.md)、[首頁小幫手](home-helper/README.md)、[Sony 個人版](sony-video-home/README.md)、[設定備份](device-profiles/README.md)、[自動驗證](verification/README.md)。
 
@@ -8,7 +8,7 @@
 
 | | Chromecast 4K（Android 14） | Sony KM-55X85L（Android 12） |
 |---|---|---|
-| 電視上的版本 | 5.9-shared（53）、小幫手 10 | 5.9-sony（53）、小幫手 10 |
+| 電視上的版本 | 5.10-shared（54）、小幫手 11 | 5.10-sony（54）、小幫手 11 |
 | 專屬功能 | 無 | 六個影音快捷鍵、HDMI／訊號源按鈕 |
 
 ### 程式放在哪裡
@@ -36,13 +36,13 @@
 | 焦點日暈 | 選到的 App 外圈有光；「外觀 → 焦點光暈」可關閉 | `HaloView`、`GlassView` |
 | 焦點晃動 | 「外觀 → 焦點晃動」開啟時，焦點框衝過頭約 5% 再彈回來 | `FontHomeActivity.focusSpring` |
 | 玻璃時鐘 | 首頁左上角 | `GlassClock` |
-| 天氣 | 時鐘下方膠囊，顯示地區、溫度、天氣、今天的降雨機率；從 Wi-Fi 再往左選到它，按確定看一週，再按確定直接換城市（先選地區，再選城市；返回鍵一層一層退）。資料來自 Open-Meteo，結果保留 30 分鐘。地點選自動時，地區名稱由 Android 的地理編碼服務查詢，查不到就用清單裡 40 公里內最近的城市 | `WeatherCapsule`、小幫手 |
+| 天氣 | 時鐘下方膠囊，顯示地區、溫度、天氣、今天的降雨機率；從 Wi-Fi 再往左選到它，按確定看一週，再按確定直接換城市（先選地區，再選城市；同一張卡片內滑動切換，返回鍵一層一層退）。資料來自 Open-Meteo，結果保留 30 分鐘。地點選自動時，地區名稱由 Android 的地理編碼服務查詢，查不到就用清單裡 40 公里內最近的城市 | `WeatherCapsule`、小幫手 |
 | 時鐘時區 | 一律跟著天氣地點；出國時選一次城市，天氣、首頁時鐘和待機時鐘一起換。地點選自動時，用 40 公里內最近城市的時區；關閉天氣或找不到城市時用系統時區。其他 App 的時間不變 | `ClockZone` |
 | 捲動 | 往釘選列下方移動時，時鐘和按鈕一起離開畫面 | `MainActivity.headerScrollsAway` |
 | 桌面設定 | 左邊分類、右邊選項的玻璃面板；選到的項目說明顯示在最下面一行 | `FontSettingsActivity`、`FrostedPage`、`GlassPanel` |
 | 訊號源（Sony） | 右上第一顆按鈕，列出 HDMI、AV 與電視節目 | `FontHomeActivity.showInputs` |
 | 六個影音快捷鍵（Sony） | 「桌面設定 → 遙控器」：記錄、改名、短按與長按的 App | `SonySettingsActivity`、`KeyLearningActivity` |
-| 桌布管理 | 縮圖、預覽、套用、刪除 | `WallpaperGalleryActivity`、`WallpaperInbox` |
+| 桌布管理 | 縮圖、預覽、套用、刪除。縮圖第一次做好後存在快取，之後不再讀原圖；點開才讀原圖。待機時左右鍵循環換桌布，讀圖時按的鍵會記住，讀不出來的圖自動跳過 | `WallpaperGalleryActivity`、`Thumbnails`、`WallpaperInbox` |
 | 桌布縮放 | 從釘選列往下滑時，桌布放大、失焦並變暗；滑回來就恢復。跟著「外觀 → 動畫」，關閉動畫就不縮放也不模糊 | `WallpaperDepth`、`WallpaperPlayer.setDepth` |
 | 手機傳檔 | 掃 QR Code，同一個 Wi-Fi；桌布進首頁，其他進「下載」 | 小幫手 `TransferActivity` |
 | 頂端再按上鍵 | 在右上按鈕列再按一次上鍵開啟待機時鐘，可關閉 | `WallpaperPlayer` |

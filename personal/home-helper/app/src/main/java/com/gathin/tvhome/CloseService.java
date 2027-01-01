@@ -36,19 +36,21 @@ public final class CloseService extends AccessibilityService {
     private final ArrayDeque<String> queue = new ArrayDeque<>();
     private String forceStop, warning, current;
     private Runnable done;
-    private TextView cover;
+    private android.widget.ImageView cover;
     private long opened, seen, checkedSince;
     private boolean asked;
 
     static boolean ready() { return running != null; }
 
-    /** Closes the apps one after another behind a cover, then runs {@code done}. */
+    /** Closes the apps one after another behind a picture of what is on the screen now, then runs {@code done}. */
     static boolean close(List<String> apps, Runnable done) {
         CloseService service = running;
         if (service == null || service.current != null || service.forceStop == null || apps.isEmpty()) return false;
         service.queue.addAll(apps);
         service.done = done;
-        service.next();
+        service.current = "";   // taken, until the first app is up
+        service.keys(true);
+        service.freeze(service::next);
         return true;
     }
 
@@ -60,7 +62,7 @@ public final class CloseService extends AccessibilityService {
         Intent open = service.getPackageManager().getLeanbackLaunchIntentForPackage(ADGUARD);
         if (open == null) return false;
         service.current = ADGUARD;
-        service.cover(service.getString(R.string.vpn_starting));
+        service.cover(null, service.getString(R.string.vpn_starting));
         service.asked = false;
         service.seen = service.checkedSince = 0;
         service.opened = SystemClock.uptimeMillis();
@@ -118,7 +120,6 @@ public final class CloseService extends AccessibilityService {
             leave(0);
             return;
         }
-        cover(getString(R.string.tasks_closing, label(current)));
         asked = false;
         seen = 0;
         opened = SystemClock.uptimeMillis();
@@ -183,30 +184,68 @@ public final class CloseService extends AccessibilityService {
         return node != null && node.isEnabled() && node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
     }
 
-    private String label(String name) {
-        try { return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(name, 0)).toString(); }
-        catch (PackageManager.NameNotFoundException gone) { return name; }
-    }
-
     // ---- the cover over the settings page ----------------------------------------------------------
 
-    private void cover(String text) {
-        if (cover == null) {
-            cover = SettingsStyle.text(this, "", 24, 0xFFFFFFFF);
-            cover.setGravity(Gravity.CENTER);
-            cover.setBackground(SettingsStyle.background());
-            WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.OPAQUE);
-            getSystemService(WindowManager.class).addView(cover, params);
-        }
-        cover.setText(text);
+    /** The screen stays as it is while the settings page works under it. Without a picture the cover is the plain background. */
+    private void freeze(Runnable then) {
+        if (android.os.Build.VERSION.SDK_INT < 30) { cover(null, ""); then.run(); } else picture(then);
+    }
+
+    @android.annotation.TargetApi(30)
+    private void picture(Runnable then) {
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
+            @Override public void onSuccess(ScreenshotResult result) {
+                try (android.hardware.HardwareBuffer buffer = result.getHardwareBuffer()) {
+                    cover(android.graphics.Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace()), "");
+                }
+                main.postDelayed(then, 50);   // the cover is drawn first
+            }
+            @Override public void onFailure(int code) {
+                Log.w("HomeHelper", "No picture of the screen: " + code);
+                cover(null, "");
+                then.run();
+            }
+        });
+    }
+
+    /** The settings page under the cover has the focus, and Uninstall on it: no key of the remote may reach it. Home still works. */
+    private void keys(boolean held) {
+        android.accessibilityservice.AccessibilityServiceInfo info = getServiceInfo();
+        if (info == null) return;
+        int flag = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+        info.flags = held ? info.flags | flag : info.flags & ~flag;
+        setServiceInfo(info);
+    }
+
+    @Override protected boolean onKeyEvent(android.view.KeyEvent event) {
+        int code = event.getKeyCode();
+        return cover != null && (code >= android.view.KeyEvent.KEYCODE_DPAD_UP && code <= android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                || code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_BACK);
+    }
+
+    private void cover(android.graphics.Bitmap picture, String text) {
+        if (cover != null) return;
+        android.widget.FrameLayout whole = new android.widget.FrameLayout(this);
+        whole.setBackground(SettingsStyle.background());
+        cover = new android.widget.ImageView(this);
+        cover.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        cover.setImageBitmap(picture);
+        whole.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        TextView words = SettingsStyle.text(this, text, 24, 0xFFFFFFFF);
+        words.setGravity(Gravity.CENTER);
+        whole.addView(words, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(-1, -1,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.OPAQUE);
+        getSystemService(WindowManager.class).addView(whole, params);
     }
 
     private void uncover() {
-        View old = cover;
-        cover = null;
-        if (old != null) main.postDelayed(() -> {
+        if (cover == null) return;
+        View old = (View) cover.getParent();
+        main.postDelayed(() -> {
+            cover = null;
+            keys(false);
             try { getSystemService(WindowManager.class).removeView(old); }
             catch (IllegalArgumentException gone) { /* the service's windows went with it */ }
         }, 350);

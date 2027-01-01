@@ -26,7 +26,7 @@
     </string-array>
     <string name="close_service">アプリを閉じる</string>
     <string name="close_service_description">実行中のアプリの画面で閉じるときだけ、テレビのアプリ情報で「強制停止」を押します。VPN メニューで AdGuard を選んだときは、AdGuard のスイッチをオンにします。他のアプリは読み取りません。</string>
-    <string name="tasks_closing">%1$s を終了しています</string>
+    <string name="tasks_closing">終了しています…</string>
     <string name="tasks_close_all">すべて閉じる</string>
     <string name="tasks_hint">決定：開く · 上：これを閉じる · 下：すべて閉じる</string>
     <string name="tasks_show_kept">決定：残すアプリも表示 · 下：カードへ</string>

@@ -169,6 +169,7 @@ public final class TasksActivity extends Activity {
         for (View card : cards) row.addView(card, new FrameLayout.LayoutParams(dp(WIDTH), dp(HEIGHT), Gravity.CENTER));
         index = Math.max(0, Math.min(index, apps.size() - 1));
         if (apps.isEmpty()) { onAll = false; onCount = true; }
+        note.setText(R.string.tasks_hint);   // "Closing…" ends here; what was freed takes its place
         showMemory();
         arrange(false);
     }
@@ -297,9 +298,20 @@ public final class TasksActivity extends Activity {
         busy = true;
         onAll = false;
         freeBefore = RunningApps.memory(this).availMem;
-        for (int i = 0; i < apps.size(); i++) {
-            if (names.contains(apps.get(i).name)) cards.get(i).animate().translationY(-dp(330)).alpha(0f).setDuration(SettingsStyle.MOVE_MS).start();
+        // The screen already looks as it will afterwards: a picture of it stays up while the apps are closed. The list is
+        // read again at the end, so one that would not close comes back.
+        for (int i = apps.size() - 1; i >= 0; i--) {
+            if (!names.contains(apps.get(i).name)) continue;
+            cards.get(i).animate().translationY(-dp(330)).alpha(0f).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
+            cards.remove(i);
+            apps.remove(i);
+            running--;
+            if (i < index) index--;
         }
+        index = Math.max(0, Math.min(index, apps.size() - 1));
+        if (apps.isEmpty()) onCount = true;
+        arrange(true);
+        note.setText(R.string.tasks_closing);
         root.postDelayed(() -> {
             if (!CloseService.close(names, this::closed)) closed();
         }, SettingsStyle.MOVE_MS + 20);

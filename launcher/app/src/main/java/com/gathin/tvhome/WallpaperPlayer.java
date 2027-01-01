@@ -256,20 +256,35 @@ final class WallpaperPlayer {
         List<File> all = dir == null ? new ArrayList<>() : new ArrayList<>(WallpaperRotation.images(new File(dir, "wallpapers")));
         if (single != null && single.length() > 0) all.add(single);
         if (all.size() < 2) return false;
-        if (loading || !active || closed) return true;
-        settle();
+        if (!active || closed) return true;
+        String from = wish != null ? wish : displayed;
         int at = 0;
-        for (int i = 0; i < all.size(); i++) if (all.get(i).getName().equals(displayed)) at = i;
-        at = (at + by + all.size()) % all.size();
+        for (int i = 0; i < all.size(); i++) if (all.get(i).getName().equals(from)) at = i;
+        int tries = 0;
+        do at = (at + by + all.size()) % all.size();
+        while (unreadable.contains(all.get(at).getName()) && ++tries < all.size());
+        if (tries >= all.size()) { wish = null; return false; }
         File next = all.get(at);
         count = (at + 1) + " / " + all.size();
+        wish = next.getName();
+        way = by;
+        if (!loading) go(next);   // else it follows the one being read now
+        return true;
+    }
+
+    /** The picture asked for by hand until it is on screen, the direction it was asked in, and those Android cannot read. */
+    private String wish;
+    private int way;
+    private final java.util.Set<String> unreadable = new java.util.HashSet<>();
+
+    private void go(File next) {
+        settle();
         if (WallpaperRotation.find(files, next.getName()) == null) {   // one fixed picture
             files.clear();
             files.add(next);
             stepped = next.getName();
         }
         load(next, displayed, 0);
-        return true;
     }
 
     /** Where step went, "2 / 5"; and the picture it chose in place of a fixed one, or null. */
@@ -287,9 +302,24 @@ final class WallpaperPlayer {
                 if (soft != null && !closed && active && depth() > 0 && depth() < 1) { root.postDelayed(this, RETRY_MS); return; }
                 loading = false;
                 if (closed || !active) {
+                    wish = null;
                     if (picture != null) picture.release();
                     return;
                 }
+                if (wish != null && !wish.equals(next.getName())) {   // pressed on meanwhile
+                    if (picture != null) picture.release();
+                    else unreadable.add(next.getName());
+                    go(new File(wish.equals(Config.WALLPAPER_NAME) ? Config.dir(root.getContext()) : new File(Config.dir(root.getContext()), "wallpapers"), wish));
+                    return;
+                }
+                if (picture == null && wish != null) {   // on to the one after it, the same way
+                    Log.w("TvHome.Wallpaper", "Skipping unreadable image: " + next.getName());
+                    unreadable.add(next.getName());
+                    if (files.size() > 1) files.remove(next);
+                    step(way);
+                    return;
+                }
+                wish = null;
                 if (picture == null) {
                     files.remove(next);
                     Log.w("TvHome.Wallpaper", "Skipping unreadable image: " + next.getName());

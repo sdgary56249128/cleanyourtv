@@ -7,6 +7,6 @@ ext.ownKeyService = true
 apply from: rootProject.file('../shared-home/glass-home.gradle')
 
 android.defaultConfig {
-    versionCode 53
-    versionName '5.9-sony'
+    versionCode 54
+    versionName '5.10-sony'
 }
