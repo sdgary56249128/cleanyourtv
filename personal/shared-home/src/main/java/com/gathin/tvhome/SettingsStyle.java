@@ -9,6 +9,16 @@ import android.widget.TextView;
 
 /** The dark glass look shared by the personal settings screens. */
 final class SettingsStyle {
+    /** Starts gently and settles softly, like the light that moves between the tiles of Home. */
+    static final android.view.animation.Interpolator CURVE = new android.view.animation.PathInterpolator(.3f, .15f, .1f, 1f);
+    /** Every page, menu and outline moves in this time and leaves in that one. */
+    static final int MOVE_MS = 350, LEAVE_MS = 200;
+    /**
+     * Corners in dp. Every single line and button has fully round ends (LINE is half of the tallest, a lower one is
+     * rounded to its own half), and a glass sheet runs parallel to them 8 dp further out. Pictures keep a plain CARD.
+     */
+    static final int SHEET = 32, LINE = 24, CARD = 16;
+
     private SettingsStyle() {}
 
     static int dp(Context context, float value) {
@@ -27,18 +37,18 @@ final class SettingsStyle {
         return shape;
     }
 
-    /** A line inside a glass sheet: only the focus, or a resting fill, gives it a shape of its own. */
+    /** A line inside a glass sheet: only a resting fill gives it a shape; FocusGlide marks the focus. */
     static Drawable line(Context context, int rest) {
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, shape(context, 0x38FFFFFF, 14, 0xFFFFFFFF));
-        states.addState(new int[0], shape(context, rest, 14, 0));
+        states.addState(new int[]{android.R.attr.state_focused}, shape(context, 0, LINE, 0));
+        states.addState(new int[0], shape(context, rest, LINE, 0));
         return states;
     }
 
     static Drawable row(Context context) {
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, shape(context, 0x38FFFFFF, 14, 0xFFFFFFFF));
-        states.addState(new int[0], shape(context, 0x14FFFFFF, 14, 0));
+        states.addState(new int[]{android.R.attr.state_focused}, shape(context, 0x24FFFFFF, LINE, 0xFFFFFFFF));
+        states.addState(new int[0], shape(context, 0x14FFFFFF, LINE, 0));
         return states;
     }
 

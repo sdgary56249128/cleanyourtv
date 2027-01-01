@@ -55,6 +55,20 @@ class VerificationGuardsTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "paused"): verify.configured_device(config, "sony")
         self.assertEqual("cc:1234", verify.configured_device(config, "chromecast")["host"])
 
+    def test_settings_in_effect_are_compared_and_each_tvs_own_are_left_out(self):
+        profiles = {"chromecast": {"theme": {"dock_glass": True, "app_keys": ["a"]}, "preferences": {"personal_idle_style": 0, "dock_opacity": 40}},
+                    "sony": {"theme": {"dock_opacity": 70}, "preferences": {"dock_opacity": 30}}}
+        defaults = {"chromecast": {}, "sony": {"dock_glass": True}}
+        self.assertEqual(verify.setting_differences(profiles, defaults), {"dock_opacity": {"chromecast": 40, "sony": 30}})
+        self.assertEqual(verify.setting_differences(profiles, {"chromecast": {}, "sony": {}})["dock_glass"], {"chromecast": True, "sony": None})
+        self.assertIs(verify.built_in("sony")["app_glow"], True)
+
+    def test_a_menu_at_the_edge_is_found_but_a_full_page_is_not(self):
+        def page(bounds): return verify.ET.fromstring('<hierarchy><node bounds="%s" /></hierarchy>' % bounds)
+        self.assertTrue(verify.outside(page("[1260,220][1918,560]"), 1920))
+        self.assertFalse(verify.outside(page("[733,220][1392,560]"), 1920))
+        self.assertFalse(verify.outside(page("[0,0][1920,1080]"), 1920))
+
     def test_versions_are_taken_from_each_actual_project(self):
         self.assertGreater(verify.expected_version("chromecast"), 17)
         self.assertGreater(verify.expected_version("sony"), 13)

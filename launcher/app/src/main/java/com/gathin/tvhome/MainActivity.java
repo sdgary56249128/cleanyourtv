@@ -347,7 +347,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** PackageManager's change counter at the last rebuild, to catch a package broadcast that never arrived. */
     private int packageSequence;
     /** The Inputs or Module cards dropdown while one is open, so onPause can close it. */
-    private PopupWindow openPopup;
+    PopupWindow openPopup;
     /** Reorder mode is on (top-bar button). */
     private boolean reordering;
     /** Key of the tile being carried in reorder mode, or null. */
@@ -535,7 +535,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // black under it is a second full-screen fill on every frame for nothing. The starting window still uses
         // the theme's background, so launch looks the same.
         getWindow().setBackgroundDrawable(null);
-        wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
+        wallpaperPlayer = new WallpaperPlayer(this, root, cfg, headerScrollsAway());
+        wallpaperPlayer.moving = animations && !reducedMotion && ValueAnimator.areAnimatorsEnabled();
         sky = findViewById(R.id.sky);
         sky.setIntensity(cfg.skyIntensity);
         glass = findViewById(R.id.glass);
@@ -686,7 +687,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     int by = Math.max(dockTop - (int) (PAGE_TOP_DP * density), child.getBottom() - getHeight() + (int) (20 * density));
                     if (by == 0) return false;
                     if (immediate || reducedMotion || !animations) parent.scrollBy(0, by);
-                    else parent.smoothScrollBy(0, by);
+                    else parent.smoothScrollBy(0, by, PAGE_CURVE, PAGE_MS);
                     return true;
                 }
                 int top = child.getTop() + rect.top;
@@ -870,8 +871,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 // Critically damped: glides straight onto the tile without swinging past it.
                 s.setSpring(new SpringForce().setStiffness(advancedEffects ? 520f : 440f).setDampingRatio(1f));
             } else {
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 320f : 260f)
-                        .setDampingRatio(advancedEffects ? 0.76f : 0.58f));
+                s.setSpring(focusSpring());
             }
         }
 
@@ -975,7 +975,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int firstButton = btnInputs.getVisibility() == View.VISIBLE ? R.id.btnInputs : firstTopButton().getId();
             int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
             int rightButton = rtlMenuBar ? firstButton : lastTopButton();
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+                if (v.getId() != leftButton) return false;
+                leftOfTopButtons(v);
+                return true;
+            }
             return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
         };
         btnInputs.setOnKeyListener(pillKeys);
@@ -1280,7 +1284,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Capture the app before rebinding can move focus and overwrite its key.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
-        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
+        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus()) && !focusStaysOnReturn();
         if (restoreFocus) {
             glassShown = false;
             glass.setAlpha(0f);
@@ -1492,15 +1496,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The button at the end of the bar, where Right stops. */
     int lastTopButton() { return R.id.btnSettings; }
 
+    /** True when Home came back to something other than a tile and keeps the focus there; the reference Home goes to the tiles. */
+    boolean focusStaysOnReturn() { return false; }
+
+    /** Left on the first top button; the reference Home has nothing there. */
+    void leftOfTopButtons(View button) {}
+
+    /** How the highlight travels between tiles when it may overshoot; a personal build can swing less. */
+    SpringForce focusSpring() {
+        return new SpringForce().setStiffness(advancedEffects ? 320f : 260f).setDampingRatio(advancedEffects ? 0.76f : 0.58f);
+    }
+
     /** Holding OK on Settings. */
     void holdSettings() { showSettingsMenu(); }
 
     /** Whether the clock and the top buttons leave with the page below the dock; the reference Home keeps them in place. */
     boolean headerScrollsAway() { return false; }
 
+    final WallpaperPlayer wallpaper() { return wallpaperPlayer; }
+
     /** headerScrollsAway: how much of the grid's top edge lies under the header, 0 when the header stays. */
     private int headerLift;
     private static final float PAGE_TOP_DP = 28;
+    /** The list's own curve covers most of the way in its first frames, which reads as a jump on a long page. */
+    private static final android.view.animation.Interpolator PAGE_CURVE = new android.view.animation.PathInterpolator(.3f, .15f, .1f, 1f);
+    private static final int PAGE_MS = 600;
 
     /** Gives the grid the whole screen, its top padding keeping the dock where it was, and moves the header with it. */
     private void letHeaderScroll() {
@@ -1520,13 +1540,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 RecyclerView.ViewHolder first = rv.findViewHolderForAdapterPosition(0);
                 int gone = header.getBottom();
-                int shift = first == null ? gone : Math.max(0, Math.min(gone,
-                        rv.getPaddingTop() - rv.getLayoutManager().getDecoratedTop(first.itemView)));
+                int way = first == null ? Integer.MAX_VALUE : rv.getPaddingTop() - rv.getLayoutManager().getDecoratedTop(first.itemView);
+                int shift = Math.max(0, Math.min(gone, way));
+                // The wallpaper goes the whole way with the dock, a little short at both ends for where a scroll may rest.
+                float rest = 8 * density, whole = rv.getPaddingTop() - (PAGE_TOP_DP + 12) * density;
+                if (wallpaperPlayer != null && whole > 2 * rest) wallpaperPlayer.setDepth(Math.max(0f, Math.min(1f, (way - rest) / (whole - rest))));
+                // Kept as one picture while it moves; fading its texts and buttons anew on every frame is what this GPU cannot do.
+                boolean moves = dy != 0;
+                if (moves && header.getLayerType() != View.LAYER_TYPE_HARDWARE) header.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                 header.setTranslationY(-shift);
                 header.setAlpha(Math.max(0f, 1f - shift / (gone * .6f)));
+                // The name has a fixed place the dock passes over on its way; it comes once the dock is under it.
+                heroName.setAlpha(Math.max(0f, 1f - Math.max(0, way) / (24 * density)));
             }
         };
         grid.addOnScrollListener(follow);
+        grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView rv, int state) {
+                if (state == RecyclerView.SCROLL_STATE_IDLE) header.setLayerType(View.LAYER_TYPE_NONE, null);
+            }
+        });
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> follow.onScrolled(grid, 0, 0));
     }
 
@@ -2071,6 +2105,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             glass.setTranslationX(x);
             glass.setTranslationY(y);
         } else {
+            // Between rows the highlight travels as long as the page under it, instead of arriving first.
+            if (headerLift > 0) springY.getSpring().setStiffness(150f);
             springX.animateToFinalPosition(x - glassScrollShiftX);
             springY.animateToFinalPosition(y - glassScrollShift);
         }
@@ -2085,6 +2121,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
             if (scroll) {
                 if (!animations || reducedMotion) grid.scrollBy(0, dy);
+                else if (headerLift > 0) grid.smoothScrollBy(0, dy, PAGE_CURVE, PAGE_MS);
                 else grid.smoothScrollBy(0, dy);
             }
             showHero(position, scroll ? r.top - dy : r.top);
@@ -3168,7 +3205,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** Shows the Wi-Fi network name on the button when we can read it, otherwise the connection type. */
     @SuppressWarnings("deprecation")
-    private void updateWifiLabel() {
+    void updateWifiLabel() {
         String text = getString(R.string.wifi);
         boolean vpn = false, online = false, validated = false;
         int icon = R.drawable.ic_wifi;
@@ -3443,6 +3480,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return null;
     }
 
+    /** The face while no VPN is up, or null for the standard open lock. Personal builds override it. */
+    VpnFace vpnDownFace() {
+        return null;
+    }
+
     /** The same glass as its neighbours, white while focused; only the icon takes the VPN's colour then. */
     private void showVpnFace(VpnFace face) {
         btnVpn.setContentDescription(getString(face.label));
@@ -3478,7 +3520,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (focused) (btnWifi.getVisibility() == View.VISIBLE ? btnWifi : firstTopButton()).requestFocus();
             return;
         }
-        VpnFace face = iconOnlyVpn && state == VpnBadge.PILL_UP ? vpnFace(vpnLink) : null;
+        VpnFace face = !iconOnlyVpn ? null : state == VpnBadge.PILL_UP ? vpnFace(vpnLink) : vpnDownFace();
         if (state != vpnPillState || face != vpnFace) {
             vpnPillState = state;
             vpnFace = face;
@@ -3716,7 +3758,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
-    private void showInputs() {
+    void showInputs() {
         // A configured source panel and no Live TV row to offer next to it: the panel is the whole menu.
         // The BYINTEK U4 needs this, as its TvInputManager lists three HDMI ports and an AV input it doesn't have.
         List<CoocaaSources.Source> coocaa = coocaaSources ? CoocaaSources.list(this) : Collections.emptyList();

@@ -1,20 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="personal_video_title">動画の背景</string>
-    <string name="video_enable">動画の背景をオンにする</string>
-    <string name="video_disable">動画の背景をオフにする</string>
-    <string name="video_choose">MP4 を選択（最大 128 MB）</string>
-    <string name="video_home">ホームに戻る</string>
-    <string name="video_pick_first">先に MP4 を選択してください</string>
-    <string name="video_import_title">動画の取り込み</string>
-    <string name="video_no_picker">このテレビにはファイル選択がありません。パソコンから 128 MB までの MP4 を取り込み、この画面でオンにしてください。</string>
-    <string name="video_is_on">現在オン</string>
-    <string name="video_is_off">現在オフ</string>
-    <string name="video_status">%1$s · 無音ループ、ほかのアプリでは停止\n%2$s</string>
-    <string name="video_imported">取り込み済み（%1$d KB）</string>
-    <string name="video_missing">動画はまだありません</string>
-    <string name="video_importing">取り込み中…</string>
-    <string name="video_done">動画を取り込みました</string>
-    <string name="video_failed">取り込めませんでした。128 MB までの MP4 を選択してください。</string>
     <string name="theme_library_title">テーマ一覧</string>
+    <string name="themes_own">自分のホーム</string>
+    <string name="themes_own_help">自分のレイアウトと壁紙</string>
+    <string name="themes_colors">配色とレイアウト</string>
+    <string name="themes_pictures">壁紙 %1$d 枚</string>
+    <string name="themes_apply">%1$s　·　決定で適用</string>
+    <string name="themes_active">使用中 · %1$s</string>
+    <string name="themes_applying">適用しています…</string>
+    <string name="themes_failed">適用できませんでした。空き容量を確認してください。</string>
+    <string name="themes_unreadable">テーマ一覧を読み込めません</string>
 </resources>

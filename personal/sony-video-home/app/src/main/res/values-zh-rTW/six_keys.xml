@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="six_key_name">快捷鍵 %1$d</string>
+    <string name="six_key_missing">尚未記錄</string>
+    <string name="six_key_record">記錄這顆按鈕</string>
+    <string name="six_key_rename">按鈕名稱</string>
+    <string name="six_key_short">短按開啟</string>
+    <string name="six_key_long">長按開啟</string>
+    <string name="six_key_reset">跟隨主題預設</string>
+    <string name="six_key_record_first">請先記錄這顆按鈕</string>
+    <string name="six_key_press">請按下遙控器上的「%1$s」</string>
+    <string name="six_key_press_help">只記錄影音快捷鍵。按返回可取消。</string>
+    <string name="six_key_taken">這顆已在「%1$s」設定，請按其他按鈕</string>
+    <string name="six_key_recorded">已記錄 %1$s</string>
+    <string name="six_key_help">設定短按與長按要開啟的 App</string>
+    <string name="six_key_record_help">在遙控器上按一下那顆按鈕</string>
+    <string name="six_key_reset_help">清除在這裡選的短按與長按 App</string>
+    <string name="six_key_long_value">長按 %1$s</string>
+</resources>

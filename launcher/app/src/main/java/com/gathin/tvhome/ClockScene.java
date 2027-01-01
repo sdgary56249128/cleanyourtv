@@ -40,6 +40,12 @@ final class ClockScene {
     /** Deep, low-brightness glow colours; the glow is drawn at partial alpha on black. */
     private static final int[] PALETTE = {0xFF2B5CFF, 0xFF00A39A, 0xFF8A3FFC, 0xFFE0661B, 0xFFD6336C};
 
+    /** Setting: false keeps the clock in the middle, for a screen that does not burn in. */
+    static final String DRIFT_KEY = "clock_drift";
+    private boolean drifts = true;
+    /** A personal build's own clock over the picture: no shade on it, and the picture itself once it shows. */
+    java.util.function.Consumer<Bitmap> clear;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
     private final View content;
@@ -119,6 +125,7 @@ final class ClockScene {
      * Call before start(), which starts the decode (again after a stop() that dropped an unfinished one).
      */
     void useHomeWallpaper(Context ctx) {
+        drifts = ctx.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE).getBoolean(DRIFT_KEY, true);
         Config cfg;
         try {
             cfg = Config.load(ctx);
@@ -156,7 +163,7 @@ final class ClockScene {
 
     private void loadWallpaper() {
         File file = wallpaperFile;
-        int shade = wallpaperShade;
+        int shade = clear != null ? 0 : wallpaperShade;
         boolean deep = trueColor;
         Resources res = wallpaperRes;
         DisplayMetrics dm = res.getDisplayMetrics();
@@ -176,6 +183,7 @@ final class ClockScene {
                 ambient.setBackground(null);
                 ambient.setImageDrawable(new LayerDrawable(new Drawable[]{
                         new BitmapDrawable(res, bmp), new ColorDrawable(shade)}));
+                if (clear != null) clear.accept(bmp);
             });
         }, "clock-wallpaper").start();
     }
@@ -236,6 +244,7 @@ final class ClockScene {
     }
 
     private void moveClock() {
+        if (!drifts) return;
         content.animate().alpha(0f).setDuration(900).withLayer().withEndAction(() -> {
             placeClock();
             content.animate().alpha(1f).setDuration(1200).withLayer().start();
@@ -247,8 +256,8 @@ final class ClockScene {
         View parent = (View) content.getParent();
         int maxX = Math.max(0, parent.getWidth() - content.getWidth());
         int maxY = Math.max(0, parent.getHeight() - content.getHeight());
-        float x = maxX * (0.1f + 0.8f * random.nextFloat());
-        float y = maxY * (0.1f + 0.8f * random.nextFloat());
+        float x = maxX * (drifts ? 0.1f + 0.8f * random.nextFloat() : 0.5f);
+        float y = maxY * (drifts ? 0.1f + 0.8f * random.nextFloat() : 0.5f);
         content.setX(x);
         content.setY(y);
         if (parent.getWidth() > 0 && parent.getHeight() > 0) {

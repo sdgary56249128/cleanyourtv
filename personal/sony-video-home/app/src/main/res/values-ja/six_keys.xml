@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="six_key_name">ボタン %1$d</string>
+    <string name="six_key_missing">未登録</string>
+    <string name="six_key_record">このボタンを登録</string>
+    <string name="six_key_rename">ボタンの名前</string>
+    <string name="six_key_short">短押しで開く</string>
+    <string name="six_key_long">長押しで開く</string>
+    <string name="six_key_reset">テーマの設定に従う</string>
+    <string name="six_key_record_first">先にこのボタンを登録してください</string>
+    <string name="six_key_press">リモコンの「%1$s」を押してください</string>
+    <string name="six_key_press_help">アプリボタンだけを登録します。戻るで中止します。</string>
+    <string name="six_key_taken">「%1$s」で使用中です。別のボタンを押してください。</string>
+    <string name="six_key_recorded">登録しました: %1$s</string>
+    <string name="six_key_help">短押しと長押しで開くアプリを選びます</string>
+    <string name="six_key_record_help">リモコンのボタンを 1 回押します</string>
+    <string name="six_key_reset_help">ここで選んだアプリを取り消します</string>
+    <string name="six_key_long_value">長押し %1$s</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This TV's own top-bar choices; the shared ones are in shared-home. -->
+<resources>
+    <!-- Keeps the VPN button on screen while no VPN is up. -->
+    <string name="vpn_app" translatable="false">com.tailscale.ipn</string>
+    <!-- HDMI ports, AV and live TV, as the first round button. -->
+    <bool name="show_inputs_pill">true</bool>
+    <bool name="icon_only_inputs">true</bool>
+    <!-- Home's helper takes the Home key itself, as on the Chromecast. -->
+    <bool name="home_long_press_home">true</bool>
+    <!-- The Chromecast sets these in its theme; this TV's older theme has no such keys. -->
+    <bool name="dock_glass">true</bool>
+    <bool name="dock_even_padding">true</bool>
+    <bool name="app_glow">true</bool>
+</resources>

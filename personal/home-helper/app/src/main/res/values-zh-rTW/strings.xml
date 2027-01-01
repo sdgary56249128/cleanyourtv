@@ -25,16 +25,21 @@
         <item>傳檔時請讓電視停在「手機傳檔」畫面。</item><item>已傳送</item><item>沒有傳成功，電視的傳檔畫面還開著嗎？</item>
     </string-array>
     <string name="close_service">關閉 App</string>
-    <string name="close_service_description">只在你於多工畫面關閉 App 時，到電視的應用程式頁按「強制停止」。不讀取其他 App。</string>
+    <string name="close_service_description">只在你於多工畫面關閉 App 時，到電視的應用程式頁按「強制停止」。在 VPN 選單選 AdGuard 時，會按下它的開關。不讀取其他 App。</string>
     <string name="tasks_closing">正在關閉 %1$s</string>
     <string name="tasks_close_all">關閉全部</string>
     <string name="tasks_hint">確定：開啟 · 上：關閉這個 · 下：關閉全部</string>
+    <string name="tasks_show_kept">確定：也顯示保留的 App · 下：回到卡片</string>
+    <string name="tasks_hide_kept">確定：收起保留的 App · 下：回到卡片</string>
     <string name="tasks_memory">記憶體   已用 %1$s／共 %2$s</string>
     <string name="tasks_freed">釋放了 %1$s</string>
     <string name="tasks_none">沒有執行中的 App</string>
     <string name="tasks_kept">%1$s   · 關閉全部時保留</string>
-    <string name="tasks_only_kept">只剩 VPN App 在執行，會保留</string>
+    <string name="tasks_locked">%1$s   · 一律保留</string>
+    <string name="tasks_only_kept">只剩要保留的 App 在執行</string>
     <string name="tasks_no_service">請先在「無障礙」開啟「關閉 App」</string>
     <string name="tasks_not_allowed">還沒有授權讀取執行中的 App</string>
     <plurals name="tasks_count"><item quantity="other">%d 個執行中的 App</item></plurals>
+    <string name="vpn_starting">正在開啟 AdGuard</string>
+    <string name="vpn_by_hand">AdGuard 沒有自動開啟，請按一下開關</string>
 </resources>

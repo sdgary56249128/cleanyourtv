@@ -1,14 +1,12 @@
 # Chromecast 字體個人版
 
-所有功能、樣式規則與搬到 Sony 的步驟見[完整說明](../HOME_GUIDE.md)。
+所有功能、樣式規則與 Sony 的安裝步驟見[完整說明](../HOME_GUIDE.md)。程式、圖示與字串都在 `personal/shared-home`，兩台共用；這裡只剩版本號和 [top_bar.xml](app/src/release/res/values/top_bar.xml) 裡的 VPN App。
 
-桌面設定的「字體」可選原本 Outfit 或系統襯線，套用到首頁文字、App 名稱與待機時鐘。選擇保存在 App 私有偏好，更新 APK 後沿用。
-
-此建置重用 launcher 的 Java、資源與測試。公開元件 MainActivity、LauncherSettingsActivity、ClockActivity 透過別名沿用，ClockDream 保留原服務名稱，因此相同簽章的覆蓋更新可保留原有設定。首頁在建立時套用字型，RecyclerView 的新項目在附加時套用。
+此建置重用 launcher 的 Java、資源與測試。公開元件 MainActivity、LauncherSettingsActivity、ClockActivity 透過別名沿用，ClockDream 保留原服務名稱，因此相同簽章的覆蓋更新可保留原有設定。
 
 ## 離線主題庫
 
-Chromecast 預設只保留自訂首頁，不打包離線主題庫，首次升級會清除舊主題素材的 App 私有快取。專案原始主題仍在 repository；如需重新打包，建置時加上 `-PbundleThemeLibrary=true`。Sony 仍使用完整主題庫。App 排序與 Chromecast 的快捷鍵保留。
+兩台預設都只保留自訂首頁，不打包離線主題庫，首次升級會清除舊主題素材的 App 私有快取。專案原始主題仍在 repository；如需重新打包，建置時加上 `-PbundleThemeLibrary=true`。App 排序與 Chromecast 的快捷鍵保留。
 
 ## 建置
 
@@ -19,9 +17,9 @@ cd personal/chromecast-font-home
 ./gradlew --no-daemon --no-watch-fs --max-workers=2 testReleaseUnitTest lintRelease assembleRelease
 ```
 
-輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 4.6-up-to-clock，versionCode 43。採用與參考版相同的本機 debug 簽章。
+輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 5.9-shared，versionCode 53。採用與參考版相同的本機 debug 簽章。
 
-選回「原本字體」並返回首頁即可恢復原先外觀。跨版本覆蓋更新需使用相同簽章，且 versionCode 至少為目前安裝值。
+跨版本覆蓋更新需使用相同簽章，且 versionCode 至少為目前安裝值。
 
 ## 系統資訊與設定備份
 
@@ -33,23 +31,19 @@ cd personal/chromecast-font-home
 
 ## 自訂磨砂玻璃與焦點光暈
 
-「桌面設定」可調整欄數、釘選列透明度、磨砂玻璃及焦點光暈強度。磨砂玻璃只在桌布載入時建立一張小型模糊貼圖，依首頁背景中心裁切對齊釘選列；關閉時沿用原玻璃漸層。焦點光暈利用原有硬體快取與移動動畫。
-
-## 全螢幕桌布展示
-
-「時鐘 → 頂端再按上鍵」選「全螢幕桌布」時可用。在首頁將焦點移至頂端按鈕列，再按上鍵，便以原始長寬比展示目前桌布。按下、返回或確定回到首頁，Home 鍵也會離開展示。展示沿用現有壁紙貼圖和輪播，暫停首頁閒置時鐘計時。可以在桌面設定關閉這個功能。
+「桌面設定」可調整欄數、釘選列透明度、磨砂玻璃及焦點光暈。磨砂玻璃只在桌布載入時建立一張小型模糊貼圖，依首頁背景中心裁切對齊釘選列；關閉時沿用原玻璃漸層。焦點光暈利用原有硬體快取與移動動畫。
 
 ## 右上角圓形按鈕
 
 右上角為 Wi-Fi、VPN、設定、多工四顆圓形圖示鈕，平常都是相同的透明玻璃，焦點停在上面時變白；Wi-Fi 與 VPN 另外展開成有名稱的膠囊，設定和多工不顯示文字。VPN 鈕以盾牌代表 AdGuard、點陣代表 Tailscale、鎖頭代表其他 VPN、開鎖代表沒有開啟；焦點停在上面時圖示才顯示綠色或藍色。
 
-判斷依據是 VPN 連線位址，不需要新增權限。Tailscale 使用固定網段，AdGuard 使用預設的 172.18.11.x；若在 AdGuard 低階設定改過位址，會顯示一般鎖頭。開關在 [top_bar.xml](app/src/release/res/values/top_bar.xml)。
+判斷依據是 VPN 連線位址，不需要新增權限。Tailscale 使用固定網段，AdGuard 使用預設的 172.18.11.x；若在 AdGuard 低階設定改過位址，會顯示一般鎖頭。開關在共用的 [top_bar.xml](../shared-home/src/release/res/values/top_bar.xml)。
 
 設定鈕短按進「桌面設定」，長按確定鍵進電視的系統設定。原本長按選單裡的編輯釘選列、調整順序與重新啟動都在「桌面設定」。
 
 按 Wi-Fi 會列出附近的網路（目前連線的在最前面，其餘依訊號排序）。Android 不開放一般 App 切換 Wi-Fi，選了網路會打開系統的 Wi-Fi 頁面連線。隱藏的網路沒有名稱，不會列出。
 
-按 VPN 可在 AdGuard 與 Tailscale 之間切換，選使用中的那個會打開它的 App。Tailscale 要先登入並允許 VPN。AdGuard 要先在它的設定（一般 → 進階 → 自動化）開啟自動化，再把密碼填進「桌面設定 → App 與排列」；密碼只存在這台電視，不進備份與 Git。沒有密碼或沒切換成功時，會打開該 App。
+按 VPN 可在 AdGuard 與 Tailscale 之間切換，選使用中的那個會打開它的 App。Tailscale 要先登入並允許 VPN。電視版 AdGuard 沒有自動化密碼頁，選它會先關 Tailscale 再打開 AdGuard；防護沒有自動開始時按一下開關。選單也能關閉 VPN。Tailscale 沒切換成功時，會打開該 App。
 
 多工畫面由首頁小幫手提供，沒有安裝就沒有這顆按鈕。
 
@@ -57,7 +51,7 @@ cd personal/chromecast-font-home
 
 ## 焦點日暈與捲動
 
-選中 App 的光使用 App 的代表色，灰色與黑色的 App 用日光色。光畫一次存成小圖，換焦點時亮起、呼吸兩次後靜止，靜止時不重畫。「外觀 → 焦點樣式」可改回原本的細框。
+選中 App 的光使用 App 的代表色，灰色與黑色的 App 用日光色。光畫一次存成小圖，換焦點時亮起、呼吸兩次後靜止，靜止時不重畫。「外觀 → 焦點光暈」可關閉。
 
 焦點移到釘選列下方時，時鐘與按鈕跟著頁面往上離開，釘選列停在最上面；回到釘選列時恢復。
 
@@ -75,7 +69,7 @@ cd personal/chromecast-font-home
 
 ## 天氣與桌布管理
 
-首頁日期下方的玻璃膠囊顯示天氣，由[首頁小幫手](../home-helper/README.md)查詢；沒有安裝小幫手就不顯示。「天氣地點」可用電視的 Wi-Fi 定位，或直接選縣市。
+首頁日期下方的玻璃膠囊顯示天氣，由[首頁小幫手](../home-helper/README.md)查詢；沒有安裝小幫手就不顯示。「天氣地點」先選地區再選城市：台灣各縣市，以及日本、韓國、港澳與中國、東南亞、歐洲、北美、澳紐的常去城市。「自動」靠 Google 網路定位，這台 Chromecast 目前拿不到位置。「時鐘時區」選「跟著天氣地點」時，首頁與待機時鐘顯示所選城市的時間（含日光節約時間），系統和其他 App 的時區不變；天氣地點為「自動」時使用系統時區。
 
 「桌面設定 → 桌布 → 桌布管理」以縮圖列出所有桌布，按確定全螢幕預覽，可套用或刪除，也能從手機加入。個人版不限制桌布的檔案大小、張數與像素，太大的圖片只在顯示時縮小，原檔不變。
 

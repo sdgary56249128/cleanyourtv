@@ -29,4 +29,13 @@ public class RunningAppsTest {
         assertEquals(1, RunningApps.memory(report).size());
         assertEquals(655L << 10, RunningApps.bytes("655KB"));
     }
+
+    @Test public void theLastAppDoesNotGetTheNextSection() {
+        List<String> report = Arrays.asList(
+                "  *APP* UID 10058 ProcessRecord{5926154 21878:com.netflix.ninja/u0a58}",
+                "    lastPss=109MB lastSwapPss=15MB lastCachedPss=0.00 lastCachedSwapPss=0.00 lastRss=141MB",
+                "  Process OOM control (32 total, non-act at 11, non-svc at 11):",
+                "        state: cur=PER  set=PER  lastPss=144MB lastSwapPss=43MB lastCachedPss=0.00");
+        assertEquals(Long.valueOf(124L << 20), RunningApps.memory(report).get(58));
+    }
 }

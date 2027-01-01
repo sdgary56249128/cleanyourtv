@@ -25,16 +25,21 @@
         <item>転送中はテレビの転送画面を開いたままにしてください。</item><item>送信しました</item><item>送信できませんでした。テレビの画面は開いていますか？</item>
     </string-array>
     <string name="close_service">アプリを閉じる</string>
-    <string name="close_service_description">実行中のアプリの画面で閉じるときだけ、テレビのアプリ情報で「強制停止」を押します。他のアプリは読み取りません。</string>
+    <string name="close_service_description">実行中のアプリの画面で閉じるときだけ、テレビのアプリ情報で「強制停止」を押します。VPN メニューで AdGuard を選んだときは、AdGuard のスイッチをオンにします。他のアプリは読み取りません。</string>
     <string name="tasks_closing">%1$s を終了しています</string>
     <string name="tasks_close_all">すべて閉じる</string>
     <string name="tasks_hint">決定：開く · 上：これを閉じる · 下：すべて閉じる</string>
+    <string name="tasks_show_kept">決定：残すアプリも表示 · 下：カードへ</string>
+    <string name="tasks_hide_kept">決定：残すアプリを隠す · 下：カードへ</string>
     <string name="tasks_memory">メモリ   使用 %1$s／全体 %2$s</string>
     <string name="tasks_freed">%1$s を解放しました</string>
     <string name="tasks_none">実行中のアプリはありません</string>
     <string name="tasks_kept">%1$s   · すべて閉じても残ります</string>
-    <string name="tasks_only_kept">VPN アプリだけが実行中です（残します）</string>
+    <string name="tasks_locked">%1$s   · 常に残ります</string>
+    <string name="tasks_only_kept">残すアプリだけが実行中です</string>
     <string name="tasks_no_service">先に「ユーザー補助」で「アプリを閉じる」をオンにしてください</string>
     <string name="tasks_not_allowed">実行中のアプリを読み取る許可がまだありません</string>
     <plurals name="tasks_count"><item quantity="other">%d 個のアプリが実行中</item></plurals>
+    <string name="vpn_starting">AdGuard をオンにしています</string>
+    <string name="vpn_by_hand">AdGuard が始まりませんでした。スイッチを押してください</string>
 </resources>

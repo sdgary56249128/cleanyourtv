@@ -1,16 +1,15 @@
 package com.gathin.tvhome;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.ImageView;
 import android.widget.ListView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
@@ -33,28 +32,21 @@ public final class ThemeLibraryActivity extends Activity {
     private TextView name, detail;
     private List<ThemeLibrary.Entry> entries;
 
-    static void addEntry(Activity page, LinearLayout rows, int request) {
-        TextView row = new TextView(page, null, 0, R.style.SettingsRow);
-        row.setId(R.id.personalThemesChoice);
-        row.setText(R.string.theme_library_title);
-        row.setOnClickListener(v -> page.startActivityForResult(new Intent(page, ThemeLibraryActivity.class), request));
-        float density = page.getResources().getDisplayMetrics().density;
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, Math.round(52 * density));
-        layout.topMargin = Math.round(10 * density);
-        rows.addView(row, 0, layout);
-        row.requestFocus();
-    }
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(LauncherLocale.wrap(base)); }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.personal_theme_library);
+        findViewById(R.id.themePage).setBackground(FrostedPage.background());
+        getWindow().setBackgroundDrawable(null);   // the page covers it
+        findViewById(R.id.themeSheet).setBackground(FrostedPage.panel(this));
         list = findViewById(R.id.themeList);
         image = findViewById(R.id.themeImage);
         name = findViewById(R.id.themeName);
         detail = findViewById(R.id.themeDetails);
         try { entries = ThemeLibrary.entries(this); }
         catch (IOException | JSONException e) {
-            Toast.makeText(this, "無法讀取主題庫", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.themes_unreadable, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
@@ -63,12 +55,20 @@ public final class ThemeLibraryActivity extends Activity {
         int current = 0;
         for (int i = 0; i < entries.size(); i++) {
             String id = entries.get(i).id;
-            labels[i] = i == 0 ? ThemeLibrary.ORIGINAL : String.format(Locale.ROOT, "%02d  %s", i, id);
+            labels[i] = i == 0 ? getString(R.string.themes_own) : String.format(Locale.ROOT, "%02d  %s", i, id);
             if (id.equals(active)) current = i;
         }
         TextView activeLabel = findViewById(R.id.themeActive);
-        activeLabel.setText("使用中 · " + labels[current]);
-        list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+        activeLabel.setText(getString(R.string.themes_active, labels[current]));
+        list.setSelector(SettingsStyle.shape(this, 0x24FFFFFF, SettingsStyle.LINE, 0xFFFFFFFF));
+        list.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+            @Override public View getView(int index, View old, ViewGroup parent) {
+                TextView row = (TextView) super.getView(index, old, parent);
+                row.setTextColor(0xFFFFFFFF);
+                row.setTextSize(16);
+                return row;
+            }
+        });
         list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View row, int index, long id) { preview(index); }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
@@ -84,10 +84,10 @@ public final class ThemeLibraryActivity extends Activity {
         focused = index;
         ThemeLibrary.Entry entry = entries.get(index);
         image.setImageDrawable(null);
-        name.setText(index == 0 ? ThemeLibrary.ORIGINAL : entry.id);
-        String description = index == 0 ? "使用 Mac 匯入的版面與桌布"
-                : entry.count == 0 ? "配色與版面主題" : entry.count + " 張桌布";
-        detail.setText(description + "　·　按確定套用");
+        name.setText(index == 0 ? getString(R.string.themes_own) : entry.id);
+        String description = index == 0 ? getString(R.string.themes_own_help)
+                : entry.count == 0 ? getString(R.string.themes_colors) : getString(R.string.themes_pictures, entry.count);
+        detail.setText(getString(R.string.themes_apply, description));
         if (previewJob != null) previewJob.cancel(false);
         previewJob = worker.submit(() -> {
             BitmapFactory.Options sample = new BitmapFactory.Options();
@@ -114,7 +114,7 @@ public final class ThemeLibraryActivity extends Activity {
         if (applying) return;
         applying = true;
         list.setEnabled(false);
-        detail.setText("正在套用…");
+        detail.setText(R.string.themes_applying);
         worker.execute(() -> {
             try {
                 ThemeLibrary.prepare(this, entry);
@@ -130,7 +130,7 @@ public final class ThemeLibraryActivity extends Activity {
                     applying = false;
                     list.setEnabled(true);
                     list.requestFocus();
-                    detail.setText("未能套用，請確認儲存空間後重試");
+                    detail.setText(R.string.themes_failed);
                 });
             }
         });

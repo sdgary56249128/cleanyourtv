@@ -19,12 +19,12 @@ import java.util.List;
 /** Repository theme artwork is immutable. The Mac-managed Sony configuration stays in its original directory. */
 final class ThemeLibrary {
     static final String KEY = "sony_library_theme";
-    static final String ORIGINAL = "我的原始桌面";
-    private static final String[] VISUAL = ("accent_color advanced_effects ambient_glow animations app_glow "
+    /** What a pack may change. The round top buttons and the glass clock are the personal Home's own, whatever the pack. */
+    private static final String[] VISUAL = ("accent_color ambient_glow animations app_glow "
             + "background_color cinematic_art cinematic_home cinematic_scrim clock_glow clock_wallpaper clock_wallpaper_dim "
             + "columns dock_band dock_band_all dock_even_padding dock_glass dock_opacity dock_row dock_title fade_rows "
             + "festival festival_until fill_dock focus_overshoot glass_style glow_style header_white home_idle_clock_minutes "
-            + "icon_only_buttons icon_only_inputs reduced_motion rows_below_dock seasonal_skin show_greeting show_network_pill "
+            + "reduced_motion rows_below_dock seasonal_skin "
             + "single_row sky_intensity wallpaper wallpaper_captions wallpaper_dim wallpaper_moods wallpaper_order "
             + "wallpaper_rotation_minutes wallpaper_true_color wifi_status_color").split(" ");
 

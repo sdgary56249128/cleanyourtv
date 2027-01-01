@@ -4,18 +4,19 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-/** A foreground-only learning session, handled before configured app launches. */
+/** Waits for one of the remote's app buttons, only while it is in front; handled before configured app launches. */
 public final class KeyLearningActivity extends Activity {
     private static KeyLearningActivity active;
     private int slot;
 
     static String slotName(Context context, int slot) {
-        String fallback = slot == 0 ? "YouTube" : slot == 1 ? "myVideo" : "快捷鍵 " + (slot + 1);
+        String fallback = slot == 0 ? "YouTube" : slot == 1 ? "myVideo" : context.getString(R.string.six_key_name, slot + 1);
         return context.getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE)
                 .getString("video_key_name_" + slot, fallback);
     }
@@ -76,23 +77,33 @@ public final class KeyLearningActivity extends Activity {
         return true;
     }
 
+    @Override protected void attachBaseContext(Context base) { super.attachBaseContext(LauncherLocale.wrap(base)); }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         slot = getIntent().getIntExtra("slot", -1);
         if (slot < 0 || slot >= 6) { finish(); return; }
         LinearLayout rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setPadding(80, 80, 80, 80); rows.setBackgroundColor(0xff101419);
-        TextView text = new TextView(this);
-        text.setText("請按下「" + slotName(this, slot) + "」\n\n只記錄影音快捷鍵。按返回可取消。");
-        text.setTextSize(24); text.setTextColor(0xffffffff); rows.addView(text);
+        rows.setGravity(Gravity.CENTER);
+        rows.setBackground(FrostedPage.background());
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setBackground(FrostedPage.panel(this));
+        int pad = SettingsStyle.dp(this, 36);
+        sheet.setPadding(pad, pad, pad, pad);
+        sheet.addView(SettingsStyle.text(this, getString(R.string.six_key_press, slotName(this, slot)), 27, 0xFFFFFFFF));
+        TextView help = SettingsStyle.text(this, getString(R.string.six_key_press_help), 15, 0xCCFFFFFF);
+        help.setPadding(0, SettingsStyle.dp(this, 12), 0, 0);
+        sheet.addView(help);
+        rows.addView(sheet, new LinearLayout.LayoutParams(-2, -2));
         setContentView(rows);
     }
 
     private void accept(String key) {
         for (int i = 0; i < 6; i++) {
             if (i != slot && key.equals(slotKey(this, i))) {
-                Toast.makeText(this, "這顆已在「" + slotName(this, i) + "」設定，請按其他按鈕", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, getString(R.string.six_key_taken, slotName(this, i)), Toast.LENGTH_LONG).show();
                 return;
             }
         }
@@ -105,7 +116,7 @@ public final class KeyLearningActivity extends Activity {
         }
         edit.apply();
         HomeKeyService.reloadAppKeys(); InputKeyService.reloadAppKeys();
-        Toast.makeText(this, "已記錄 " + key, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, getString(R.string.six_key_recorded, slotName(this, slot)), Toast.LENGTH_LONG).show();
         finish();
     }
 

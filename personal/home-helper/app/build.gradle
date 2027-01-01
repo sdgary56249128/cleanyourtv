@@ -6,7 +6,7 @@ def sharedJava = layout.buildDirectory.dir('generated/shared/java')
 def sharedRes = layout.buildDirectory.dir('generated/shared/res')
 tasks.register('sharedJavaSources', Sync) {
     from(new File(launcher, 'java')) { include 'com/gathin/tvhome/UiFont.java' }
-    from(rootProject.file('../shared-home/src/main/java')) { include 'com/gathin/tvhome/SettingsStyle.java' }
+    from(rootProject.file('../shared-home/src/main/java')) { include 'com/gathin/tvhome/SettingsStyle.java', 'com/gathin/tvhome/FocusGlide.java', 'com/gathin/tvhome/QuickStart.java', 'com/gathin/tvhome/GlassPanel.java' }
     into sharedJava
 }
 tasks.register('sharedResources', Sync) {
@@ -22,8 +22,8 @@ android {
         minSdk 29
         targetSdk 34
         resourceConfigurations += ['en', 'zh-rTW', 'ja']
-        versionCode 4
-        versionName '1.3'
+        versionCode 10
+        versionName '1.6'
     }
     sourceSets.main {
         java.srcDir sharedJava

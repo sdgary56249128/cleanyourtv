@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build and verify both personal launchers; device addresses stay in work/tv-verification.json."""
 import argparse
+import concurrent.futures
 import datetime as dt
 import hashlib
 import json
@@ -18,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "com.gathin.tvhome"
 TARGETS = {
     "chromecast": {"project": "chromecast-font-home", "model": "Chromecast", "home": "FontHomeActivity", "settings": "FontSettingsActivity"},
-    "sony": {"project": "sony-video-home", "model": "BRAVIA 4K VH22", "sku": "KM-55X85L", "home": "VideoHomeActivity", "settings": "VideoLauncherSettingsActivity"},
+    "sony": {"project": "sony-video-home", "model": "BRAVIA 4K VH22", "sku": "KM-55X85L", "home": "FontHomeActivity", "settings": "SonySettingsActivity"},
 }
 
 
@@ -78,8 +79,50 @@ def same_settings(before, after):
         require(before[key] == after[key], "Test did not restore " + key)
 
 
+# What may differ between the TVs: their remotes, apps, pictures and inputs.
+OWN_SETTINGS = re.compile(r"remote_key|video_key|app_keys|dock_apps|live_tv|show_inputs|stock_home|key_filter|handle_view"
+                          r"|wallpaper_choice|wallpaper_rotation|wallpaper_order|wallpaper_dim|weekly_")
+UNSET = {"personal_idle_style": 0, "clock_drift": False, "clock_format": "system",
+         "wallpaper_showcase_enabled": True}
+
+
+def built_in(name):
+    """The defaults compiled into one TV's Home: the reference values under that build's own."""
+    values = {}
+    for path in [ROOT / "launcher/app/src/main/res/values/config.xml",
+                 *sorted((ROOT / "personal" / TARGETS[name]["project"] / "app/src/release/res/values").glob("*.xml"))]:
+        if not path.exists(): continue
+        for node in ET.parse(path).getroot():
+            text = (node.text or "").strip()
+            if node.tag == "bool": values[node.get("name")] = text == "true"
+            elif node.tag == "integer": values[node.get("name")] = int(text)
+            elif node.tag == "string": values[node.get("name")] = text
+    return values
+
+
+def setting_differences(profiles, defaults):
+    """Settings in effect that are not the same on both TVs, as {key: {tv: value}}."""
+    names = sorted(profiles)
+    keys = {key for name in names for part in ("theme", "preferences") for key in profiles[name][part]}
+    found = {}
+    for key in sorted(key for key in keys if not OWN_SETTINGS.search(key)):
+        values = {}
+        for name in names:
+            layers = (profiles[name]["preferences"], profiles[name]["theme"], defaults[name], UNSET)
+            values[name] = next((layer[key] for layer in layers if key in layer), None)
+        if len({json.dumps(value) for value in values.values()}) > 1: found[key] = values
+    return found
+
+
+def outside(tree, width):
+    """Whether a menu touches the left or right edge of the screen; a full-screen page is not a menu."""
+    edges = [list(map(int, re.findall(r"-?\d+", n.get("bounds")))) for n in tree.iter("node") if n.get("bounds")]
+    left, right = min(e[0] for e in edges), max(e[2] for e in edges)
+    return right - left < width * .9 and (left < width * .02 or right > width * .98)
+
+
 class Device:
-    def __init__(self, name, output):
+    def __init__(self, name, output, quick=False):
         # One process per TV so tools/tv.py's environment-based target cannot leak to another TV.
         sys.path.insert(0, str(ROOT / "tools"))
         import tv
@@ -88,7 +131,7 @@ class Device:
         self.dev = tv.connect()
         self.name, self.target, self.output = name, TARGETS[name], output
         self.pending = ROOT / "work/tv-verification-pending" / (name + ".json")
-        self.checks = []
+        self.checks, self.skipped, self.quick = [], [], quick
 
     def shell(self, command):
         return self.maintenance.shell(self.dev, command)
@@ -139,20 +182,17 @@ class Device:
     def open_settings(self, through_remote=False):
         self.home()
         if through_remote:
-            self.key("KEYCODE_DPAD_UP")
-            for _ in range(10):
-                if self.selected(self.tree(), "/btnSettings"): break
-                self.key("KEYCODE_DPAD_RIGHT")
-            else: raise RuntimeError("Settings pill not reachable with D-pad")
+            self.top_button("/btnSettings")
             self.key("KEYCODE_DPAD_CENTER")
         else:
             self.shell("am start -W -n " + PACKAGE + "/.MainActivity -a com.gathin.tvhome.action.LAUNCHER_SETTINGS")
         self.wait_screen(self.target["settings"])
 
-    # Chromecast's settings are categories on the left; which one holds each row.
-    PAGES = {"/personalFontChoice": 0, "/personalShowcaseChoice": 1,
+    # The settings are categories on the left; which one holds each row.
+    PAGES = {"/personalFrostChoice": 0, "/personalShowcaseChoice": 1,
              "/personalGalleryChoice": 2, "/personalTransferChoice": 2, "/personalWeatherChoice": 1, "/personalPlaceChoice": 1,
-             "/personalThemesChoice": 3, "/personalInfoChoice": 5, "/personalBackupChoice": 5}
+             "/personalDriftChoice": 1, "/personalIdleChoice": 1,
+             "/personalThemesChoice": 3, "/sixKey": 4, "/personalInfoChoice": 5, "/personalBackupChoice": 5}
     NAV = ("Look", "Clock", "Wallpaper", "Apps", "Remote", "System")
 
     def settings_page(self, index):
@@ -170,90 +210,139 @@ class Device:
         raise RuntimeError("Settings row not reachable: " + suffix)
 
     def open_row(self, suffix):
-        if self.name == "chromecast":
-            self.goto_row(suffix)
-            self.key("KEYCODE_DPAD_CENTER")
-            return self.tree()
-        self.open_settings()
-        for _ in range(45):
-            if self.selected(self.tree(), suffix): break
-            self.key("KEYCODE_DPAD_DOWN")
-        else: raise RuntimeError("Settings row not reachable: " + suffix)
+        self.goto_row(suffix)
         self.key("KEYCODE_DPAD_CENTER")
         return self.tree()
 
     def feature_menus(self):
-        if self.name == "chromecast":
-            def options(node): return [n for n in node.iter("node") if n.get("resource-id", "").endswith("/settingsOption")]
-            for index, name in enumerate(self.NAV):
-                self.settings_page(index)
-                self.shot("settings-" + name.lower())
-            for suffix, count in [("/personalFontChoice", 2), ("/personalShowcaseChoice", 3)]:
-                row = next(n for n in self.goto_row(suffix).iter("node") if n.get("resource-id", "").endswith(suffix))
-                require(len(options(row)) == count, "Missing choices in " + suffix)
-            require(len(options(self.open_row("/personalPlaceChoice"))) > 1, "Missing choices in weather places")
-            self.shot("place-picker")
-            self.key("KEYCODE_BACK")
-            require(self.selected(self.tree(), "/personalPlaceChoice"), "Back from a picker lost its row")
-            self.key("KEYCODE_BACK")
-            require(self.selected(self.tree(), "/settingsNavClock"), "Back from a row did not return to its category")
-            # Past the last row Down must stay there, not land on a category and switch the page.
-            self.settings_page(1)
+        def options(node): return [n for n in node.iter("node") if n.get("resource-id", "").endswith("/settingsOption")]
+        for index, name in enumerate(self.NAV):
+            self.settings_page(index)
+            self.shot("settings-" + name.lower())
+        for suffix, count in [("/personalFrostChoice", 2), ("/personalShowcaseChoice", 2)]:
+            row = next(n for n in self.goto_row(suffix).iter("node") if n.get("resource-id", "").endswith(suffix))
+            require(len(options(row)) == count, "Missing choices in " + suffix)
+        require(len(options(self.open_row("/personalPlaceChoice"))) > 1, "Missing choices in weather places")
+        self.shot("place-picker")
+        self.key("KEYCODE_BACK")
+        require(self.selected(self.tree(), "/personalPlaceChoice"), "Back from a picker lost its row")
+        self.key("KEYCODE_BACK")
+        require(self.selected(self.tree(), "/settingsNavClock"), "Back from a row did not return to its category")
+        # Past the last row Down must stay there, not land on a category and switch the page.
+        self.settings_page(1)
+        self.key("KEYCODE_DPAD_RIGHT")
+        for _ in range(8): self.key("KEYCODE_DPAD_DOWN")
+        require(not any(self.selected(self.tree(), "/settingsNav" + name) for name in self.NAV),
+                "Down past the last row left the settings page")
+        # Only opened and left with Back: nothing is picked or confirmed.
+        for name, category, row in [("remote-picker", 4, 0), ("restore-confirm", 5, 2)]:
+            self.settings_page(category)
             self.key("KEYCODE_DPAD_RIGHT")
-            for _ in range(6): self.key("KEYCODE_DPAD_DOWN")
-            require(not any(self.selected(self.tree(), "/settingsNav" + name) for name in self.NAV),
-                    "Down past the last row left the settings page")
-            # Only opened and left with Back: nothing is picked or confirmed.
-            for name, category, row in [("remote-picker", 4, 0), ("restore-confirm", 5, 2)]:
-                self.settings_page(category)
-                self.key("KEYCODE_DPAD_RIGHT")
-                for _ in range(row): self.key("KEYCODE_DPAD_DOWN")
-                self.key("KEYCODE_DPAD_CENTER")
-                require(not any(self.selected(self.tree(), "/settingsNav" + nav) for nav in self.NAV), "Page did not open: " + name)
-                self.shot(name)
-                self.key("KEYCODE_BACK")
-            self.open_row("/personalGalleryChoice")
-            self.wait_screen("WallpaperGalleryActivity")
-            time.sleep(1.5)
-            self.shot("wallpaper-gallery")
-            self.key("KEYCODE_BACK")
-            if self.shell("pm path com.gathin.tvhome.helper").startswith("package:"):
-                self.open_row("/personalTransferChoice")
-                self.wait_screen("com.gathin.tvhome.helper")
-                self.shot("phone-transfer")
-                self.key("KEYCODE_BACK")
-            self.goto_row("/personalBackupChoice")
-            self.open_row("/personalInfoChoice")
-            self.wait_screen("SystemInfoActivity")
-            text = "\n".join(n.get("text", "") for n in self.tree().iter("node"))
-            require(self.state()["version_name"] in text, "System information shows the wrong launcher version")
+            for _ in range(row): self.key("KEYCODE_DPAD_DOWN")
             self.key("KEYCODE_DPAD_CENTER")
-            self.shot("system-info-refreshed")
-            for package, row in [("org.videolan.vlc", "/personalNasShortcut"),
-                                 ("com.tailscale.ipn", "/personalTailscaleShortcut"),
-                                 ("com.adguard.android", "/personalAdguardShortcut")]:
-                if not self.shell("pm path " + package).startswith("package:"):
-                    continue
-                for _ in range(5):
-                    if self.selected(self.tree(), row): break
+            require(not any(self.selected(self.tree(), "/settingsNav" + nav) for nav in self.NAV), "Page did not open: " + name)
+            self.in_screen(name)
+            self.shot(name)
+            self.key("KEYCODE_BACK")
+        self.open_row("/personalGalleryChoice")
+        self.wait_screen("WallpaperGalleryActivity")
+        time.sleep(1.5)
+        self.shot("wallpaper-gallery")
+        self.key("KEYCODE_BACK")
+        if self.shell("pm path com.gathin.tvhome.helper").startswith("package:"):
+            self.open_row("/personalTransferChoice")
+            self.wait_screen("com.gathin.tvhome.helper")
+            self.shot("phone-transfer")
+            self.key("KEYCODE_BACK")
+        self.goto_row("/personalBackupChoice")
+        self.open_row("/personalInfoChoice")
+        self.wait_screen("SystemInfoActivity")
+        text = "\n".join(n.get("text", "") for n in self.tree().iter("node"))
+        require(self.state()["version_name"] in text, "System information shows the wrong launcher version")
+        self.key("KEYCODE_DPAD_CENTER")
+        self.shot("system-info-refreshed")
+        for package, row in [("org.videolan.vlc", "/personalNasShortcut"),
+                             ("com.tailscale.ipn", "/personalTailscaleShortcut"),
+                             ("com.adguard.android", "/personalAdguardShortcut")]:
+            if not self.shell("pm path " + package).startswith("package:"):
+                continue
+            for _ in range(5):
+                if self.selected(self.tree(), row): break
+                self.key("KEYCODE_DPAD_DOWN")
+            else: raise RuntimeError("Installed app shortcut not reachable: " + package)
+        self.shot("system-info-shortcuts")
+        self.key("KEYCODE_BACK")
+        self.back_to_button()
+        profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
+        require(isinstance(profile["wallpapers"], list), "Wallpaper inventory is invalid")
+        self.checks.append("Place, gallery, phone transfer, backup, system information refresh and wallpaper inventory available")
+        if self.name == "sony":
+            self.six_keys()
+            self.inputs_menu()
+
+    def back_to_button(self):
+        """Back from Settings the focus is on its button, also when a change there made Home start again."""
+        for changed in (False, True):
+            self.open_settings(through_remote=True)
+            if changed:
+                self.key("KEYCODE_DPAD_DOWN")
+                self.key("KEYCODE_DPAD_RIGHT")
+                for _ in range(12):
+                    if self.selected(self.tree(), "/personalDriftChoice"): break
                     self.key("KEYCODE_DPAD_DOWN")
-                else: raise RuntimeError("Installed app shortcut not reachable: " + package)
-            self.shot("system-info-shortcuts")
+                else: raise RuntimeError("Clock drift row not reachable")
+                # There and back again: the setting ends as it was.
+                stored = lambda: json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))["preferences"].get("clock_drift")
+                before = stored()
+                for key in ("LEFT", "RIGHT") if before else ("RIGHT", "LEFT"): self.key("KEYCODE_DPAD_" + key)
+                require(stored() == before, "The clock drift setting was left changed")
+                self.key("KEYCODE_BACK")
             self.key("KEYCODE_BACK")
-            profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
-            require(isinstance(profile["wallpapers"], list), "Chromecast wallpaper inventory is invalid")
-            self.checks.append("Font, place, gallery, phone transfer, backup, system information refresh and wallpaper inventory available")
-        else:
-            tree = self.open_row("/remoteKeysChoice")
-            require(len([n for n in tree.iter("node") if n.get("resource-id") == "android:id/text1"]) == 6,
-                    "Sony six-button menu is incomplete")
-            self.shot("six-shortcuts")
-            self.key("KEYCODE_BACK")
-            self.open_row("/personalVideoChoice")
-            self.wait_screen("VideoSettingsActivity")
-            self.shot("video-settings")
-            self.key("KEYCODE_BACK")
-            self.checks.append("Sony six-button and local video settings available without changing them")
+            time.sleep(2.5)
+            require(self.selected(self.tree(), "/btnSettings"),
+                    "Back from " + ("changed " if changed else "") + "settings did not return to their button")
+        self.checks.append("Back from settings returns to their button, changed or not")
+
+    def six_keys(self):
+        """Opens a button's page and its app list; nothing is recorded, renamed or picked."""
+        rows = [n for n in self.goto_row("/sixKey").iter("node") if n.get("resource-id", "").endswith("/sixKey")]
+        require(len(rows) == 6, "Sony six-button page is incomplete")
+        self.shot("six-buttons")
+        self.key("KEYCODE_DPAD_CENTER")
+        require(not self.selected(self.tree(), "/sixKey"), "A button's own page did not open")
+        self.shot("six-button-page")
+        for _ in range(2): self.key("KEYCODE_DPAD_DOWN")
+        self.key("KEYCODE_DPAD_CENTER")
+        self.shot("six-button-apps")
+        self.key("KEYCODE_BACK")
+        require(not self.selected(self.tree(), "/sixKey"), "Back from the app list skipped the button's page")
+        self.key("KEYCODE_BACK")
+        require(self.selected(self.tree(), "/sixKey"), "Back from a button's page lost its row")
+        self.checks.append("Six app buttons, their pages and app lists open without changing them")
+
+    def inputs_menu(self):
+        """The list of HDMI ports opens and closes; no input is switched to."""
+        self.home()
+        self.top_button("/btnInputs")
+        self.key("KEYCODE_DPAD_CENTER")
+        time.sleep(1)
+        require(not self.selected(self.tree(), "/btnInputs"), "Inputs menu did not open")
+        self.in_screen("Inputs menu")
+        self.shot("inputs-menu")
+        self.key("KEYCODE_BACK")
+        time.sleep(.6)
+        require(self.selected(self.tree(), "/btnInputs"), "Back did not return to the inputs button")
+        self.checks.append("Inputs menu opens and closes")
+
+    def top_button(self, button):
+        """Up may land anywhere in the bar: look to the right first, then to the left."""
+        for _ in range(3):   # Home may still be coming back from an app when the first one arrives
+            self.key("KEYCODE_DPAD_UP")
+            if not self.selected(self.tree(), "/card"): break
+        for step in ["KEYCODE_DPAD_RIGHT"] * 6 + ["KEYCODE_DPAD_LEFT"] * 6:
+            if self.selected(self.tree(), button): return
+            self.key(step)
+        require(self.selected(self.tree(), button), "Top button not reachable: " + button)
 
     def recover(self):
         if not self.pending.exists(): return
@@ -293,12 +382,12 @@ class Device:
         raise RuntimeError("Selected theme did not become active: " + name)
 
     def check_wallpaper_showcase(self, before):
-        if self.name != "chromecast" or before["wallpapers"] == 0:
+        if before["wallpapers"] == 0:
             return
         profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
         if not profile["preferences"].get("wallpaper_showcase_enabled", True):
             return
-        view = "/idleScreen" if profile["preferences"].get("personal_up_idle") else "/wallpaperShowcase"
+        view = "/idleScreen"
         def visible():
             time.sleep(1)
             return any(n.get("resource-id", "").endswith(view) for n in self.tree().iter("node"))
@@ -307,14 +396,13 @@ class Device:
             self.key("KEYCODE_DPAD_UP")
             self.key("KEYCODE_DPAD_UP")
             require(visible(), "Up from the top bar did not open " + view)
-            if exit_key == "KEYCODE_DPAD_DOWN": self.shot("wallpaper-showcase")
+            if exit_key == "KEYCODE_DPAD_DOWN": self.shot("up-idle-clock")
             self.key(exit_key)
             require(not visible(), view + " did not close with " + exit_key)
         self.checks.append(view + " opens with extra Up and closes with Down or Back")
 
     def check_dock_title(self):
         """The big name above the dock shows for a dock app only, not while a top button has the focus."""
-        if self.name != "chromecast": return
         def shown():
             time.sleep(.6)
             return any(n.get("resource-id", "").endswith("/heroName") for n in self.tree().iter("node"))
@@ -329,14 +417,12 @@ class Device:
 
     def check_top_menus(self):
         """Wi-Fi and VPN open a menu, the running-apps screen opens and leaves; nothing in them is pressed."""
-        if self.name != "chromecast": return
-        for button, name in (("/btnWifi", "wifi-menu"), ("/btnVpn", "vpn-menu"), ("/btnTasks", "running-apps")):
+        menus = [("/btnWifi", "wifi-menu"), ("/btnVpn", "vpn-menu")]
+        helper = self.shell("pm path com.gathin.tvhome.helper").startswith("package:")
+        if helper: menus.append(("/btnTasks", "running-apps"))
+        for button, name in menus:
             self.home()
-            self.key("KEYCODE_DPAD_UP")
-            for _ in range(6):
-                if self.selected(self.tree(), button): break
-                self.key("KEYCODE_DPAD_RIGHT")
-            else: raise RuntimeError("Top button not reachable: " + button)
+            self.top_button(button)
             self.key("KEYCODE_DPAD_CENTER")
             time.sleep(1.5)
             require(not self.selected(self.tree(), button), "Nothing opened from " + button)
@@ -344,11 +430,151 @@ class Device:
             self.key("KEYCODE_BACK")
             time.sleep(.6)
             require(self.selected(self.tree(), button), "Back did not return to " + button)
-        self.checks.append("Wi-Fi menu, VPN menu and running apps open and close")
+        self.checks.append("Wi-Fi and VPN menus" + (" and running apps" if helper else "") + " open and close")
+
+    def check_week(self):
+        """The weather is left of the top buttons and opens the week."""
+        self.home()
+        self.top_button("/btnWifi")
+        if not any(n.get("resource-id", "").endswith("/weatherCapsule") for n in self.tree().iter("node")):
+            self.skipped.append("Weekly weather: no weather on Home now")
+            return
+        for _ in range(4):
+            if self.selected(self.tree(), "/weatherCapsule"): break
+            self.key("KEYCODE_DPAD_LEFT")
+        require(self.selected(self.tree(), "/weatherCapsule"), "Left of the top buttons does not reach the weather")
+        self.key("KEYCODE_DPAD_CENTER")
+        time.sleep(1)
+        require(not self.selected(self.tree(), "/weatherCapsule"), "The weather did not open the week")
+        self.in_screen("The week's weather")
+        self.shot("weather-week")
+        # OK goes on to the places; only looked at, nothing is chosen.
+        for name in ("weather-regions", "weather-cities"):
+            self.key("KEYCODE_DPAD_CENTER")
+            time.sleep(1)
+            self.in_screen(name)
+            self.shot(name)
+            if name == "weather-regions" and "›" not in "".join(n.get("text", "") for n in self.tree().iter("node")):
+                raise RuntimeError("OK on the week does not list the regions")
+            if name == "weather-regions": self.key("KEYCODE_DPAD_DOWN")
+        for _ in range(3):
+            self.key("KEYCODE_BACK")
+            time.sleep(1)
+        require(self.selected(self.tree(), "/weatherCapsule"), "Back did not return to the weather")
+        self.key("KEYCODE_DPAD_RIGHT")
+        require(not self.selected(self.tree(), "/weatherCapsule"), "Right does not leave the weather")
+        self.checks.append("Weather opens the week, its places and closes step by step")
+
+    def in_screen(self, name):
+        width = int(re.findall(r"(\d+)x\d+", self.shell("wm size"))[-1])
+        require(not outside(self.tree(), width), name + " touches the edge of the screen")
+
+    def tasks_card(self, label=None):
+        """Opens the running apps and moves to the card called {label}; returns its text, or None when it is not there."""
+        self.home()
+        self.top_button("/btnTasks")
+        self.key("KEYCODE_DPAD_CENTER")
+        time.sleep(2.5)
+        last = None
+        for _ in range(20):
+            text = next((n.get("content-desc", "") for n in self.tree().iter("node") if n.get("focused") == "true"), "")
+            if label is None or text.startswith(label): return text
+            if text == last: return None
+            last = text
+            self.key("KEYCODE_DPAD_RIGHT")
+            time.sleep(.6)
+        return None
+
+    def check_close_app(self):
+        """Closes VLC from the running apps, as a person would. It keeps its own settings; nothing is played."""
+        app = "org.videolan.vlc"
+        if not self.shell("pm path " + app).startswith("package:"):
+            self.skipped.append("Closing an app: VLC is not installed")
+            return
+        self.shell("am start -W -n " + app + "/.StartActivity")
+        time.sleep(4)
+        require(self.shell("pidof " + app + " || true").strip(), "VLC did not start")
+        require(self.tasks_card("VLC") is not None, "VLC is not among the running apps")
+        self.key("KEYCODE_DPAD_UP")
+        deadline = time.monotonic() + 12
+        while self.shell("pidof " + app + " || true").strip():
+            require(time.monotonic() < deadline, "VLC was not closed")
+            time.sleep(.5)
+        time.sleep(1.5)
+        require("TasksActivity" in self.focus(), "The running apps did not come back after closing one")
+        self.checks.append("An app closes from the running apps")
+
+    def check_tv_app_stays(self):
+        """Sony's TV app also shows HDMI: it is no card until the count is pressed, and Up on that card does nothing."""
+        app = "com.sony.dtv.tvx"
+        pid = self.shell("pidof " + app + " || true").strip()
+        if not pid:
+            self.skipped.append("TV app stays open: it is not running here")
+            return
+        require(self.tasks_card("\u96fb\u8996 ") is None, "The TV app is among the cards that close")
+        self.tasks_card()
+        for _ in range(20): self.key("KEYCODE_DPAD_LEFT")   # the count is left of the first card
+        self.key("KEYCODE_DPAD_CENTER")
+        time.sleep(2)
+        self.key("KEYCODE_DPAD_DOWN")
+        for _ in range(20):
+            card = next((n.get("content-desc", "") for n in self.tree().iter("node") if n.get("focused") == "true"), "")
+            if card.startswith("\u96fb\u8996 "): break
+            self.key("KEYCODE_DPAD_RIGHT")
+            time.sleep(.6)
+        require(card.startswith("\u96fb\u8996 "), "The count does not show the TV app")
+        self.shot("tv-app-kept")
+        self.key("KEYCODE_DPAD_UP")
+        time.sleep(3)
+        require(self.shell("pidof " + app + " || true").strip() == pid and "TasksActivity" in self.focus(), "The TV app was closed")
+        self.checks.append("The TV app cannot be closed from the running apps")
+
+    def tunnel(self):
+        return any(re.match(r"\d+: tun\d", line) for line in self.shell("ip -o link").splitlines())
+
+    def check_vpn_after_tasks(self):
+        """AdGuard off and on again while the running apps were left with Home: that screen once swallowed the request."""
+        def menu(row):
+            self.top_button("/btnVpn")
+            self.key("KEYCODE_DPAD_CENTER")
+            time.sleep(1)
+            for _ in range(row): self.key("KEYCODE_DPAD_DOWN")
+            time.sleep(.5)
+        def words(): return [n.get("text", "") for n in self.tree().iter("node") if n.get("text")]
+        self.home()
+        menu(0)
+        rows = words()
+        self.key("KEYCODE_BACK")
+        using = rows.index("AdGuard") + 1 if "AdGuard" in rows else 0
+        if not self.tunnel() or not using or rows[using] != "\u4f7f\u7528\u4e2d":
+            self.skipped.append("AdGuard off and on: another VPN, or none, is in use")
+            return
+        require(self.tasks_card() is not None, "Running apps did not open")
+        self.home()
+        menu(2 if "Tailscale" in rows else 1)
+        self.key("KEYCODE_DPAD_CENTER")
+        try:
+            deadline = time.monotonic() + 15
+            while self.tunnel():
+                require(time.monotonic() < deadline, "VPN was not turned off")
+                time.sleep(.5)
+            time.sleep(2)
+            self.wait_screen(self.target["home"])
+        finally:
+            self.home()
+            menu(0)
+            self.key("KEYCODE_DPAD_CENTER")
+            deadline = time.monotonic() + 60
+            while not self.tunnel() and time.monotonic() < deadline: time.sleep(1)
+        require(self.tunnel(), "AdGuard did not come back; turn it on from the VPN menu")
+        self.wait_screen(self.target["home"])
+        self.checks.append("AdGuard turns off and on with the running apps left open")
+
+    def profile(self):
+        return json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
 
     def check_header(self):
         """The clock leaves with the page below the dock and comes back with it."""
-        if self.name != "chromecast": return
         def clock():
             time.sleep(1)
             return any(n.get("resource-id", "").endswith("/clock") for n in self.tree().iter("node"))
@@ -363,10 +589,42 @@ class Device:
 
     def check_idle_clock(self):
         """Leaves Home alone until its clock opens: a crash there once looped every idle period."""
-        if self.name != "chromecast": return
         profile = json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
         minutes = profile["preferences"].get("home_idle_clock_minutes", profile["theme"].get("home_idle_clock_minutes", 0))
         if not minutes: return
+        # One minute for both the clock and the TV's own sleep: as long as each other, as in daily use, and soon over.
+        asleep = self.shell("settings get system screen_off_timeout").strip()
+        require(asleep.isdigit(), "The TV's sleep time is not readable")
+        brief = json.loads(json.dumps(profile))
+        brief["preferences"]["home_idle_clock_minutes"] = 1
+        try:
+            self.put_profile(brief)
+            self.shell("settings put system screen_off_timeout 60000")
+            self.watch_idle_clock(1)
+        finally:
+            self.shell("settings put system screen_off_timeout " + asleep)
+            self.put_profile(profile)
+        require(self.shell("settings get system screen_off_timeout").strip() == asleep, "The TV's sleep time was left changed")
+        require(json.loads(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json")) == profile,
+                "The settings were left changed after the idle clock")
+
+    def put_profile(self, profile):
+        token = os.urandom(16).hex()
+        remote = "/data/local/tmp/home-profile-" + token + ".json"
+        source = self.output / "idle-profile.json"
+        write_json(source, profile)
+        try:
+            self.dev.push(str(source), remote, read_timeout_s=90)
+            self.shell("content write --uri content://com.gathin.tvhome.profile/incoming/" + token + " < " + remote)
+            require("ok=true" in self.shell("content call --uri content://com.gathin.tvhome.profile --method restore --arg " + token),
+                    "Settings could not be put back")
+            self.open_settings()   # Home reads them when it comes back to the front
+            self.home()
+        finally:
+            self.shell("rm -f " + remote)
+            source.unlink()
+
+    def watch_idle_clock(self, minutes):
         self.home()
         pid = self.shell("pidof " + PACKAGE).strip()
         deadline = time.monotonic() + minutes * 60 + 20
@@ -375,7 +633,8 @@ class Device:
             require(self.shell("pidof " + PACKAGE).strip() == pid, "Home crashed while opening the idle clock")
             require(time.monotonic() < deadline, "Idle clock did not open")
             time.sleep(2)
-        time.sleep(5)
+        time.sleep(15)   # past the TV's own sleep time
+        require("mWakefulness=Awake" in self.shell("dumpsys power | grep -m1 mWakefulness="), "The TV went to sleep over the idle clock")
         self.shot("idle-clock")
         require(clock() and self.shell("pidof " + PACKAGE).strip() == pid, "Idle clock crashed")
         self.key("KEYCODE_BACK")
@@ -424,7 +683,8 @@ class Device:
         self.dev.pull(path, str(backup / "previous.apk"), read_timeout_s=90)
         # App-only external files include current photos/video; VLC/NAS data are outside this directory.
         self.dev.pull("/sdcard/Android/data/" + PACKAGE + "/files", str(backup / "files"), read_timeout_s=180)
-        if self.name == "chromecast":
+        # A Home older than the shared one has no profile to read; the theme above is all it gives.
+        if "com.gathin.tvhome.profile" in (backup / "package.txt").read_text():
             (backup / "profile.json").write_text(self.shell("content read --uri content://com.gathin.tvhome.profile/snapshot.json"))
         return str(backup.relative_to(ROOT))
 
@@ -442,6 +702,8 @@ class Device:
         try:
             self.dev.push(str(apk), remote, read_timeout_s=90)
             require(self.shell("md5sum " + remote).split()[0] == hashlib.md5(apk.read_bytes()).hexdigest(), "APK upload checksum failed")
+            # Installing stops Home; with this in front the TV does not fall back to its stock Home meanwhile.
+            self.shell("am start -W -n com.gathin.tvhome.helper/com.gathin.tvhome.TasksActivity")
             result = self.shell("pm install -r " + remote)
             require(result.strip() == "Success", "TV refused installation: " + result)
         finally: self.shell("rm -f " + remote)
@@ -468,12 +730,18 @@ class Device:
         require(not any(n.get("resource-id", "").endswith("/personalDepthChoice") for n in settings.iter("node")),
                 "Retired wallpaper settings still visible")
         self.checks.append("D-pad settings entry available and retired wallpaper settings absent")
-        self.feature_menus()
+        if self.quick: self.skipped.append("Quick run: settings pages, AdGuard off and on, and the wait for the idle clock")
+        else: self.feature_menus()
         self.check_wallpaper_showcase(before)
         self.check_dock_title()
         self.check_top_menus()
+        self.check_week()
+        if self.shell("pm path com.gathin.tvhome.helper").startswith("package:"):
+            self.check_close_app()
+            self.check_tv_app_stays()
+            if not self.quick: self.check_vpn_after_tasks()
         self.check_header()
-        self.check_idle_clock()
+        if not self.quick: self.check_idle_clock()
         # Right after an update Android only verifies Home; with the use recorded above it compiles the hot code.
         compiled = self.shell("cmd package compile -m speed -f " + PACKAGE)
         require("Success" in compiled, "TV refused to compile Home: " + compiled)
@@ -492,16 +760,17 @@ class Device:
         require({key for key in helpers if key.startswith(PACKAGE + "/")} <= bound, "Home key helper is not bound")
         self.shot("home-restored")
         self.checks.append("Original settings, order, theme, disabled apps and key helpers preserved")
-        return {"status": "passed", "version_code": after["version_code"], "checks": self.checks,
+        write_json(ROOT / "work/verification-profiles" / (self.name + ".json"), self.profile())
+        return {"status": "passed", "version_code": after["version_code"], "checks": self.checks, "skipped": self.skipped,
                 "theme": after["theme"]}
 
 
-def worker(name, output, install, theme=None):
+def worker(name, output, install, theme=None, quick=False):
     result = {"status": "failed"}
     device = None
     try:
         output.mkdir(parents=True, exist_ok=True)
-        device = Device(name, output)
+        device = Device(name, output, quick)
         model = device.shell("getprop ro.product.model")
         sku = device.shell("getprop ro.boot.product.hardware.sku") if "sku" in TARGETS[name] else ""
         check_identity(name, model, sku)
@@ -553,13 +822,14 @@ def main():
     parser.add_argument("--config", type=Path, default=ROOT / "work/tv-verification.json")
     parser.add_argument("--offline", action="store_true", help="build and host tests only; no TV contact")
     parser.add_argument("--skip-build", action="store_true", help="reuse local APKs; device checks still require the exact installed APK")
+    parser.add_argument("--quick", action="store_true", help="after a small change: Home, menus and running apps only")
     parser.add_argument("--skip-host-tests", action="store_true", help="skip repository and profile Python tests")
     parser.add_argument("--install", action="store_true", help="back up and install a stale APK before device checks")
     parser.add_argument("--theme", help="apply this bundled theme after device verification")
     parser.add_argument("--worker", choices=TARGETS, help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.worker: return worker(args.worker, args.output, args.install, args.theme)
+    if args.worker: return worker(args.worker, args.output, args.install, args.theme, args.quick)
     selected = list(TARGETS) if args.device == "all" else [args.device]
     stamp = "verification-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     output = ROOT / "work/verification" / stamp
@@ -571,7 +841,7 @@ def main():
         env[key] = value
     report = {"status": "failed", "devices_requested": selected, "hardware": "not run" if args.offline else {}, "output": str(output.relative_to(ROOT))}
     try:
-        if not args.skip_host_tests:
+        if not (args.skip_host_tests or args.quick):
             command(output / "repository-tests.log", [sys.executable, "personal/verification/repository_tests.py"], env)
             for name, directory, pattern in [("profile-tests", "personal/device-profiles", "test_*.py"), ("verification-tests", "personal/verification", "test_*.py")]:
                 command(output / (name + ".log"), [sys.executable, "-m", "unittest", "discover", "-s", directory, "-p", pattern, "-v"], env)
@@ -585,7 +855,8 @@ def main():
                 report["builds"][name] = "passed"
             else: report["builds"][name] = "not run"
         if not args.offline:
-            for name in selected:
+            def check(name):
+                """One TV, in a process of its own; the other one is checked at the same time."""
                 entry = configured_device(config, name)
                 binary = config.get("adb") or env.get("TV_ADB_BINARY") or shutil.which("adb") or "/opt/homebrew/share/android-commandlinetools/platform-tools/adb"
                 mdns = subprocess.run([binary, "mdns", "services"], capture_output=True, text=True, timeout=15).stdout if entry.get("mdns_name") else ""
@@ -597,12 +868,23 @@ def main():
                 device_env.pop("TV_PORT", None)
                 child = [sys.executable, "-I", str(Path(__file__).resolve()), "--worker", name, "--output", str(output / name)]
                 if args.install: child.append("--install")
+                if args.quick: child.append("--quick")
                 if args.theme: child.extend(["--theme", args.theme])
                 try: command(output / (name + "-device.log"), child, device_env)
                 except RuntimeError:
-                    report["hardware"][name] = json.loads((output / name / "result.json").read_text()) if (output / name / "result.json").exists() else {"status": "failed", "error": "Worker failed; see device log"}
-                else: report["hardware"][name] = json.loads((output / name / "result.json").read_text())
+                    result = json.loads((output / name / "result.json").read_text()) if (output / name / "result.json").exists() else {"status": "failed", "error": "Worker failed; see device log"}
+                else: result = json.loads((output / name / "result.json").read_text())
+                return result
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                report["hardware"] = dict(zip(selected, pool.map(check, selected)))
             require(all(item["status"] == "passed" for item in report["hardware"].values()), "Device verification failed")
+            saved = {name: ROOT / "work/verification-profiles" / (name + ".json") for name in TARGETS}
+            if all(path.exists() for path in saved.values()):
+                report["setting_differences"] = setting_differences({name: json.loads(path.read_text()) for name, path in saved.items()},
+                                                                    {name: built_in(name) for name in TARGETS})
+                print("Settings that differ between the TVs: " + (json.dumps(report["setting_differences"]) if report["setting_differences"] else "none"), flush=True)
+            for name, item in report["hardware"].items():
+                for line in item.get("skipped", []): print("Not run on " + name + ": " + line, flush=True)
         report["status"] = "passed"
     except Exception as error:
         report["error"] = str(error)

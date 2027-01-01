@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Round top-bar buttons of the personal Home, over the reference config.xml. -->
+<!-- This TV's own top-bar choices; the shared ones are in shared-home. -->
 <resources>
-    <bool name="icon_only_buttons">true</bool>
-    <bool name="vpn_pill">true</bool>
-    <bool name="icon_only_vpn">true</bool>
-    <!-- Keeps the button on screen while no VPN is up; OK opens AdGuard then. -->
+    <!-- Keeps the VPN button on screen while no VPN is up. -->
     <string name="vpn_app" translatable="false">com.adguard.android</string>
-    <!-- The large glass clock: no greeting, the date on its own line. -->
-    <bool name="show_greeting">false</bool>
-    <bool name="date_below_clock">true</bool>
+    <!-- Home's helper takes the Home key itself. Otherwise Android opens the stock Home first and it shows for a moment. -->
+    <bool name="home_long_press_home">true</bool>
 </resources>

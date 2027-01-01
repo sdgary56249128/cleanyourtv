@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="personalNasShortcut" />
+    <item type="id" name="personalTailscaleShortcut" />
+    <item type="id" name="personalAdguardShortcut" />
+    <item type="id" name="personalStorageShortcut" />
+    <item type="id" name="personalShowcaseChoice" />
+    <item type="id" name="personalGalleryChoice" />
+    <item type="id" name="personalTransferChoice" />
+    <item type="id" name="personalWeatherChoice" />
+    <item type="id" name="weatherCapsule" />
+    <item type="id" name="galleryAdd" />
+    <item type="id" name="galleryUse" />
+    <item type="id" name="galleryDelete" />
+    <item type="id" name="galleryPicture" />
+    <item type="id" name="personalPlaceChoice" />
+    <item type="id" name="btnTasks" />
+    <item type="id" name="btnUsb" />
+    <item type="id" name="personalIdleChoice" />
+    <item type="id" name="idleScreen" />
+    <item type="id" name="personalDriftChoice" />
+</resources>

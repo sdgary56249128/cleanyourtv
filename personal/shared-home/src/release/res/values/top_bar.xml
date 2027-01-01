@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Round top-bar buttons of both personal Homes, over the reference config.xml. -->
+<resources>
+    <bool name="icon_only_buttons">true</bool>
+    <bool name="vpn_pill">true</bool>
+    <bool name="icon_only_vpn">true</bool>
+    <!-- The large glass clock: no greeting, the date on its own line. -->
+    <bool name="show_greeting">false</bool>
+    <bool name="date_below_clock">true</bool>
+</resources>

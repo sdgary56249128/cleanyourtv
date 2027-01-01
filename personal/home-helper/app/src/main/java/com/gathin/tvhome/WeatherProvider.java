@@ -16,6 +16,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -33,7 +34,7 @@ public final class WeatherProvider extends ContentProvider {
         if (!"weather".equals(method) || place == null || !place.matches("-?\\d{1,2}\\.\\d{2},-?\\d{1,3}\\.\\d{2}")) return null;
         synchronized (WeatherProvider.class) {
             SharedPreferences saved = context.getSharedPreferences("weather", Context.MODE_PRIVATE);
-            String text = place.equals(saved.getString("place", "")) ? saved.getString("answer", null) : null;
+            String text = place.equals(saved.getString("place", "")) ? saved.getString("week", null) : null;
             long time = saved.getLong("time", 0), age = System.currentTimeMillis() - time;
             if (text == null || age < 0 || age > FRESH_MS) {
                 try {
@@ -41,7 +42,7 @@ public final class WeatherProvider extends ContentProvider {
                     parse(answer);
                     text = answer;
                     time = System.currentTimeMillis();
-                    saved.edit().putString("place", place).putString("answer", text).putLong("time", time).apply();
+                    saved.edit().putString("place", place).remove("answer").putString("week", text).putLong("time", time).apply();
                 } catch (IOException | JSONException failure) {
                     // The last answer still goes out with its time; Home decides how old is too old.
                     Log.w("HomeHelper", "Weather unavailable: " + failure.getClass().getSimpleName());
@@ -60,7 +61,7 @@ public final class WeatherProvider extends ContentProvider {
         String[] parts = place.split(",");
         HttpURLConnection connection = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast?latitude=" + parts[0]
                 + "&longitude=" + parts[1] + "&current=temperature_2m,weather_code,is_day"
-                + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto").openConnection();
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=7&timezone=auto").openConnection();
         connection.setConnectTimeout(10_000);
         connection.setReadTimeout(10_000);
         try {
@@ -80,9 +81,25 @@ public final class WeatherProvider extends ContentProvider {
         result.putInt("temperature", (int) Math.round(now.getDouble("temperature_2m")));
         result.putInt("code", now.getInt("weather_code"));
         result.putBoolean("day", now.getInt("is_day") == 1);
-        result.putInt("high", (int) Math.round(day.getJSONArray("temperature_2m_max").getDouble(0)));
-        result.putInt("low", (int) Math.round(day.getJSONArray("temperature_2m_min").getDouble(0)));
+        JSONArray dates = day.getJSONArray("time");
+        String[] days = new String[dates.length()];
+        for (int i = 0; i < days.length; i++) days[i] = dates.getString(i);
+        result.putStringArray("days", days);
+        result.putIntArray("codes", numbers(day.getJSONArray("weather_code")));
+        result.putIntArray("highs", numbers(day.getJSONArray("temperature_2m_max")));
+        result.putIntArray("lows", numbers(day.getJSONArray("temperature_2m_min")));
+        result.putIntArray("rain", numbers(day.getJSONArray("precipitation_probability_max")));
         return result;
+    }
+
+    /** Rounded; a value the forecast leaves out becomes Integer.MIN_VALUE. */
+    private static int[] numbers(JSONArray from) {
+        int[] numbers = new int[from.length()];
+        for (int i = 0; i < numbers.length; i++) {
+            double one = from.optDouble(i);
+            numbers[i] = Double.isNaN(one) ? Integer.MIN_VALUE : (int) Math.round(one);
+        }
+        return numbers;
     }
 
     @Override public boolean onCreate() { return true; }

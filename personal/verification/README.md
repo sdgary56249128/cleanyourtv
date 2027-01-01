@@ -14,7 +14,7 @@ bash personal/verification/verify.sh
 bash personal/verification/verify.sh --install
 ```
 
-安裝前核對 Chromecast 型號或 Sony 型號加 KM-55X85L SKU，備份目前 APK、套件／設定與首頁專用外部檔案，再以 pm install -r 覆蓋對應個人版 APK。相同的 APK 會略過重裝。使用既有 theme_restart.py 保留與確認原有 Home 按鍵輔助服務，不停用套件、不清資料，不觸碰 VLC／NAS 設定。備份在 backup/verification-*/，私有 shared preferences 仍由 Android 覆蓋更新保留；Chromecast 另匯出完整首頁設定檔。
+安裝前核對 Chromecast 型號或 Sony 型號加 KM-55X85L SKU，備份目前 APK、套件／設定與首頁專用外部檔案，再以 pm install -r 覆蓋對應個人版 APK。相同的 APK 會略過重裝。使用既有 theme_restart.py 保留與確認原有 Home 按鍵輔助服務，不停用套件、不清資料，不觸碰 VLC／NAS 設定。備份在 backup/verification-*/，私有 shared preferences 仍由 Android 覆蓋更新保留；電視上的首頁已有設定檔功能時，另匯出完整首頁設定檔。
 
 ## 私人連線設定
 
@@ -26,7 +26,11 @@ Chromecast 的 devices.chromecast 可額外填 mdns_name，值為 adb mdns servi
 
 ## 實機檢查
 
-腳本也會確認 Chromecast 字體／天氣地點／桌布管理／備份選單、系統資訊刷新及目前自訂桌布清單，或 Sony 六鍵／本機影片設定頁。這些選單的檢查不更改原設定。
+腳本也會確認兩台共用的天氣地點／桌布管理／備份選單、系統資訊刷新、右上選單、待機時鐘及目前自訂桌布清單；Sony 另外檢查六個影音快捷鍵的頁面與訊號源選單，不切換訊號源。這些選單的檢查不更改原設定。
+
+兩台跑同一套檢查，程式也相同。共用的還有：選單不超出螢幕、從多工關閉 VLC、多工留在背景時關閉再開啟 AdGuard（會短暫斷線，只在正在用 AdGuard 時執行）。電視 App 關不掉這項只有 Sony 有。條件不符而沒跑的項目列在結果的 `skipped`，不算通過。
+
+每台通過後會存下設定，再比對兩台，差異列在 `setting_differences`；快捷鍵、App、桌布與訊號源本來就各自不同，不列入。小修改用 `--quick`：兩台都只跑首頁、選單、多工與待機時鐘開關；commit 前跑完整的一次。
 
 腳本驗證以 D-pad 進入設定，對包含主題庫的建置套用多圖主題、純配色主題及最後一項；精簡版核對無主題庫套用狀態。兩者皆核對原來的主題、設定、App 排序、停用清單與輔助服務。若中途斷線，work/tv-verification-pending 保留還原紀錄，下次連上先恢復。
 

@@ -1,5 +1,6 @@
 package com.gathin.tvhome;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
@@ -27,6 +28,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -60,17 +62,17 @@ public final class TransferActivity extends Activity implements TransferServer.R
     private ScrollView scroll;
     private long returnTo = -1;
     private String page;
+    private boolean moving;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout root = new LinearLayout(this);
-        root.setBackground(SettingsStyle.background());
-        root.setPadding(dp(48), dp(34), dp(48), dp(20));
+        root.setPadding(dp(44), dp(30), dp(44), dp(22));
         LinearLayout left = column();
         left.addView(SettingsStyle.text(this, getString(R.string.transfer_title), 27, 0xFFFFFFFF));
         code = new ImageView(this);
-        code.setBackground(SettingsStyle.shape(this, 0xFFFFFFFF, 16, 0));
+        code.setBackground(SettingsStyle.shape(this, 0xFFFFFFFF, SettingsStyle.CARD, 0));
         code.setPadding(dp(16), dp(16), dp(16), dp(16));
         code.setScaleType(ImageView.ScaleType.FIT_CENTER);
         code.setContentDescription(getString(R.string.transfer_scan));
@@ -89,18 +91,28 @@ public final class TransferActivity extends Activity implements TransferServer.R
         root.addView(left, new LinearLayout.LayoutParams(dp(290), -1));
         LinearLayout right = column();
         heading = SettingsStyle.text(this, "", 21, 0xFFFFFFFF);
-        heading.setPadding(dp(4), dp(6), 0, dp(12));
+        heading.setPadding(dp(22), dp(5), 0, dp(20));
         right.addView(heading);
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFocusable(false);
         rows = column();
         scroll.addView(rows);
-        right.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        FrameLayout space = new FrameLayout(this), sheet = new FrameLayout(this);
+        sheet.setBackground(new GlassPanel(this));
+        sheet.setPadding(dp(8), dp(8), dp(8), dp(8));
+        sheet.addView(scroll, new FrameLayout.LayoutParams(-1, -2));
+        space.addView(sheet, new FrameLayout.LayoutParams(-1, -2));
+        right.addView(space, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -1, 1);
         params.leftMargin = dp(36);
         root.addView(right, params);
-        setContentView(root);
+        FrameLayout whole = new FrameLayout(this);
+        whole.setBackground(SettingsStyle.background());
+        whole.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        moving = ValueAnimator.areAnimatorsEnabled();
+        new FocusGlide(this, whole, scroll, moving);
+        setContentView(whole);
         page = buildPage();
     }
 
@@ -284,6 +296,11 @@ public final class TransferActivity extends Activity implements TransferServer.R
         heading.setText(title);
         rows.removeAllViews();
         scroll.scrollTo(0, 0);
+        if (!moving) return;
+        rows.animate().cancel();
+        rows.setAlpha(0);
+        rows.setTranslationY(dp(14));
+        rows.animate().alpha(1).translationY(0).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).withLayer().start();
     }
 
     /** Android only shows this app the downloads it saved itself. */
@@ -303,8 +320,8 @@ public final class TransferActivity extends Activity implements TransferServer.R
         } catch (RuntimeException failure) { Log.w("HomeHelper", "Download list unavailable", failure); }
         if (focus != null) focus.requestFocus();
         else {
-            TextView empty = SettingsStyle.text(this, getString(R.string.transfer_empty), 15, 0x99FFFFFF);
-            empty.setPadding(dp(4), 0, 0, 0);
+            TextView empty = SettingsStyle.text(this, getString(R.string.transfer_empty), 15, 0xCCFFFFFF);
+            empty.setPadding(dp(14), dp(10), dp(14), dp(10));
             rows.addView(empty);
         }
     }
@@ -331,9 +348,9 @@ public final class TransferActivity extends Activity implements TransferServer.R
     private View row(String title, String end, Runnable run) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(18), dp(9), dp(16), dp(9));
-        row.setMinimumHeight(dp(52));
-        row.setBackground(SettingsStyle.row(this));
+        row.setPadding(dp(14), dp(5), dp(14), dp(5));
+        row.setMinimumHeight(dp(48));
+        row.setBackground(SettingsStyle.line(this, 0));
         row.setFocusable(true);
         row.setClickable(true);
         TextView words = SettingsStyle.text(this, title, 16, 0xFFFFFFFF);
@@ -341,13 +358,13 @@ public final class TransferActivity extends Activity implements TransferServer.R
         words.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         if (!end.isEmpty()) {
-            TextView size = SettingsStyle.text(this, end, 13, 0xB3FFFFFF);
+            TextView size = SettingsStyle.text(this, end, 15, 0xD9FFFFFF);
             size.setPadding(dp(14), 0, 0, 0);
             row.addView(size);
         }
         row.setOnClickListener(view -> run.run());
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(7);
+        if (rows.getChildCount() > 0) params.topMargin = dp(3);
         rows.addView(row, params);
         return row;
     }

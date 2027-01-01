@@ -15,7 +15,6 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -44,12 +43,16 @@ public final class TasksActivity extends Activity {
     private LinearLayout.LayoutParams barFill, barRest;
     private int index;
     private boolean onAll, busy;
+    /** The count at the top left has the focus; pressed, it also shows the apps that are never or not all closed. */
+    private boolean onCount, showKept;
+    private int running;
     private long freeBefore;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        String[] kept = getIntent().getStringArrayExtra(EXTRA_KEEP);
-        if (kept != null) keep = Arrays.asList(kept);
+        if (getIntent().getBooleanExtra("stop_vpn", false)) { stopVpn(); return; }
+        if (getIntent().getBooleanExtra("start_vpn", false)) { startVpn(); return; }
+        keepFrom(getIntent());
         root = new FrameLayout(this);
         root.setBackgroundColor(0xA6000000);
         root.setFocusable(true);
@@ -85,7 +88,46 @@ public final class TasksActivity extends Activity {
         root.requestFocus();
     }
 
+    /** Left with the Home key, this screen is still there when Home asks for the VPN; the cards must not come back for that. */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        keepFrom(intent);
+        boolean stop = intent.getBooleanExtra("stop_vpn", false);
+        if (!stop && !intent.getBooleanExtra("start_vpn", false)) return;
+        if (root != null) root.setVisibility(View.GONE);
+        if (stop) stopVpn(); else startVpn();
+    }
+
+    /** Home says it each time; its setting, or whoever opened this screen first, may have been another. */
+    private void keepFrom(Intent intent) {
+        String[] kept = intent.getStringArrayExtra(EXTRA_KEEP);
+        if (kept != null) keep = Arrays.asList(kept);
+    }
+
+    /** Home's "Turn VPN off": only ever this one app, whoever asks. */
+    private void stopVpn() {
+        busy = true;
+        if (CloseService.close(Collections.singletonList("com.adguard.android"), this::finish)) return;
+        android.widget.Toast.makeText(this, R.string.tasks_no_service, android.widget.Toast.LENGTH_LONG).show();
+        finish();
+    }
+
+    /** Home's "AdGuard" in the VPN menu: back to Home when it runs, else AdGuard stays in front for its switch. */
+    private void startVpn() {
+        busy = true;
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage("com.gathin.tvhome")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        if (CloseService.protect(on -> { if (on) startActivity(home); else say(R.string.vpn_by_hand); finish(); })) return;
+        say(R.string.tasks_no_service);
+        Intent open = getPackageManager().getLeanbackLaunchIntentForPackage(CloseService.ADGUARD);
+        if (open != null) startActivity(open);
+        finish();
+    }
+
+    private void say(int text) { android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show(); }
+
     @Override protected void onResume() { super.onResume(); if (!busy) load(); }
+    @Override protected void onStop() { super.onStop(); if (!busy) { showKept = false; onCount = false; } }
     @Override protected void onDestroy() { worker.shutdownNow(); super.onDestroy(); }
 
     private void place(View view, float width, float height, int gravity, float l, float t, float r, float b) {
@@ -109,10 +151,12 @@ public final class TasksActivity extends Activity {
             List<RunningApps.App> found = new ArrayList<>();
             try { found = RunningApps.list(this); }
             catch (IOException failure) { Log.w("HomeHelper", "Running apps unavailable", failure); }
+            int total = found.size();
+            if (!showKept) found.removeIf(app -> stays(app.name));
             List<View> views = new ArrayList<>();
             for (RunningApps.App app : found) views.add(card(app.name));
             List<RunningApps.App> result = found;
-            runOnUiThread(() -> { if (!isDestroyed()) show(result, views); });
+            runOnUiThread(() -> { if (!isDestroyed()) { running = total; show(result, views); } });
         });
     }
 
@@ -124,10 +168,13 @@ public final class TasksActivity extends Activity {
         row.removeAllViews();
         for (View card : cards) row.addView(card, new FrameLayout.LayoutParams(dp(WIDTH), dp(HEIGHT), Gravity.CENTER));
         index = Math.max(0, Math.min(index, apps.size() - 1));
-        if (apps.isEmpty()) onAll = false;
+        if (apps.isEmpty()) { onAll = false; onCount = true; }
         showMemory();
         arrange(false);
     }
+
+    /** "Close all" leaves it running, so it is no card unless asked for. */
+    private boolean stays(String app) { return keep.contains(app) || RunningApps.locked(app); }
 
     private void showMemory() {
         ActivityManager.MemoryInfo info = RunningApps.memory(this);
@@ -153,22 +200,25 @@ public final class TasksActivity extends Activity {
             boolean front = away == 0;
             // Side by side and level; the chosen one is larger, floats higher and has its own light.
             float x = Math.signum(away) * dp(STEP + (Math.abs(away) - 1) * 290);
-            float y = dp(front ? -11 : 11), light = front && !onAll ? 1f : 0f;
+            float y = dp(front ? -11 : 11), light = front && !onAll && !onCount ? 1f : 0f;
             float scale = front ? 1.08f : .7f;
             float alpha = Math.abs(away) > 3 ? 0f : 1f;
-            float shade = front ? (onAll ? .35f : 0f) : .5f;
-            View dark = ((FrameLayout) card).getChildAt(4), glow = ((FrameLayout) card).getChildAt(0);
+            float shade = front ? (onAll || onCount ? .35f : 0f) : .5f;
+            View dark = ((FrameLayout) card).getChildAt(3), badge = ((FrameLayout) card).getChildAt(4), glow = ((FrameLayout) card).getChildAt(0);
             card.setTranslationZ(dp(20 - Math.min(19, Math.abs(away) * 4)));
             ((FrameLayout) card).getChildAt(1).setAlpha(light);
             if (animate) {
-                dark.animate().alpha(shade).setDuration(300).start();
-                glow.animate().alpha(light).setDuration(300).start();
+                badge.animate().alpha(1 - shade * .7f).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
+                dark.animate().alpha(shade).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
+                glow.animate().alpha(light).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
                 card.animate().translationX(x).translationY(y).scaleX(scale).scaleY(scale).alpha(alpha)
-                        .setDuration(300).setInterpolator(new DecelerateInterpolator(1.8f)).start();
+                        .setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
             } else {
                 card.animate().cancel();
                 dark.animate().cancel();
                 dark.setAlpha(shade);
+                badge.animate().cancel();
+                badge.setAlpha(1 - shade * .7f);
                 glow.animate().cancel();
                 glow.setAlpha(light);
                 card.setTranslationX(x);
@@ -178,31 +228,48 @@ public final class TasksActivity extends Activity {
                 card.setAlpha(alpha);
             }
         }
-        count.setText(apps.isEmpty() ? getString(R.string.tasks_none) : getResources().getQuantityString(R.plurals.tasks_count, apps.size(), apps.size()));
+        count.setText(running == 0 ? getString(R.string.tasks_none) : getResources().getQuantityString(R.plurals.tasks_count, running, running));
+        boolean lit = onCount && running > 0;
+        count.setBackground(SettingsStyle.shape(this, lit ? 0xF5FFFFFF : 0x24FFFFFF, 20, 0));
+        count.setTextColor(lit ? 0xFF101828 : 0xFFFFFFFF);
+        if (lit) note.setText(showKept ? R.string.tasks_hide_kept : R.string.tasks_show_kept);
+        else if (animate) note.setText(R.string.tasks_hint);
         all.setVisibility(apps.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         all.setBackground(SettingsStyle.shape(this, onAll ? 0xF5FFFFFF : 0x24FFFFFF, 20, 0));
         all.setTextColor(onAll ? 0xFF101828 : 0xFFFFFFFF);
-        if (apps.isEmpty()) { name.setText(""); return; }
+        if (apps.isEmpty()) { name.setText(running > 0 ? getString(R.string.tasks_only_kept) : ""); root.setContentDescription(count.getText()); return; }
         RunningApps.App app = apps.get(index);
         String text = label(app.name) + (app.bytes > 0 ? "   " + size(app.bytes) : "");
-        name.setText(keep.contains(app.name) ? getString(R.string.tasks_kept, text) : text);
-        root.setContentDescription(text);
+        if (RunningApps.locked(app.name)) name.setText(getString(R.string.tasks_locked, text));
+        else name.setText(keep.contains(app.name) ? getString(R.string.tasks_kept, text) : text);
+        root.setContentDescription(onCount ? count.getText() : text);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int code = event.getKeyCode();
         boolean arrow = code >= KeyEvent.KEYCODE_DPAD_UP && code <= KeyEvent.KEYCODE_DPAD_CENTER;
         if (!arrow && code != KeyEvent.KEYCODE_ENTER) return super.dispatchKeyEvent(event);
-        if (event.getAction() != KeyEvent.ACTION_DOWN || busy || apps.isEmpty()) return true;
+        if (event.getAction() == KeyEvent.ACTION_DOWN) QuickStart.go();
+        if (event.getAction() != KeyEvent.ACTION_DOWN || busy || running == 0) return true;
         boolean first = event.getRepeatCount() == 0;
+        if (onCount) {
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                if (first) { showKept = !showKept; load(); }
+            } else if (!apps.isEmpty() && (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                onCount = false;
+                arrange(true);
+            }
+            return true;
+        }
         if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
             int wanted = index + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
-            if (onAll || wanted < 0 || wanted >= apps.size()) return true;
-            index = wanted;
+            if (wanted < 0 && !onAll && first) onCount = true;   // the count is left of the first card
+            else if (onAll || wanted < 0 || wanted >= apps.size()) return true;
+            else index = wanted;
         } else if (code == KeyEvent.KEYCODE_DPAD_DOWN) onAll = true;
         else if (code == KeyEvent.KEYCODE_DPAD_UP) {
             if (onAll) onAll = false;
-            else { if (first) close(Collections.singletonList(apps.get(index).name)); return true; }
+            else { if (first && !RunningApps.locked(apps.get(index).name)) close(Collections.singletonList(apps.get(index).name)); return true; }
         } else {
             if (first) { if (onAll) closeAll(); else open(); }
             return true;
@@ -220,7 +287,7 @@ public final class TasksActivity extends Activity {
 
     private void closeAll() {
         List<String> names = new ArrayList<>();
-        for (RunningApps.App app : apps) if (!keep.contains(app.name)) names.add(app.name);
+        for (RunningApps.App app : apps) if (!keep.contains(app.name) && !RunningApps.locked(app.name)) names.add(app.name);
         if (names.isEmpty()) note.setText(R.string.tasks_only_kept);
         else close(names);
     }
@@ -231,11 +298,11 @@ public final class TasksActivity extends Activity {
         onAll = false;
         freeBefore = RunningApps.memory(this).availMem;
         for (int i = 0; i < apps.size(); i++) {
-            if (names.contains(apps.get(i).name)) cards.get(i).animate().translationY(-dp(330)).alpha(0f).setDuration(260).start();
+            if (names.contains(apps.get(i).name)) cards.get(i).animate().translationY(-dp(330)).alpha(0f).setDuration(SettingsStyle.MOVE_MS).start();
         }
         root.postDelayed(() -> {
             if (!CloseService.close(names, this::closed)) closed();
-        }, 280);
+        }, SettingsStyle.MOVE_MS + 20);
     }
 
     private void closed() {
@@ -266,7 +333,7 @@ public final class TasksActivity extends Activity {
         int color = vivid(banner != null ? banner : icon);
         FrameLayout card = new FrameLayout(this);
         GradientDrawable face = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{color, mix(color, 0xFF101218, .8f)});
-        face.setCornerRadius(dp(18));
+        face.setCornerRadius(dp(SettingsStyle.SHEET));
         card.setBackground(face);
         card.setClipToOutline(false);
         View glow = new View(this);
@@ -275,26 +342,30 @@ public final class TasksActivity extends Activity {
         around.setMargins(-dp(GLOW), -dp(GLOW), -dp(GLOW), -dp(GLOW));
         card.addView(glow, around);
         View rim = new View(this);   // under the badge, which sits on it
-        rim.setBackground(SettingsStyle.shape(this, 0, 18, 0xFFFFFFFF));
+        rim.setBackground(SettingsStyle.shape(this, 0, SettingsStyle.SHEET, 0xFFFFFFFF));
         card.addView(rim, new FrameLayout.LayoutParams(-1, -1));
         ImageView picture = new ImageView(this);
         picture.setImageDrawable(banner != null ? banner : icon);
         picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
         if (banner != null) {
-            picture.setBackground(SettingsStyle.shape(this, 0, 10, 0));
+            picture.setBackground(SettingsStyle.shape(this, 0, SettingsStyle.CARD, 0));
             picture.setClipToOutline(true);
         }
         card.addView(picture, new FrameLayout.LayoutParams(dp(banner != null ? 208 : 92), dp(banner != null ? 117 : 92), Gravity.CENTER));
+        View dark = new View(this);
+        dark.setBackground(SettingsStyle.shape(this, 0xFF000000, SettingsStyle.SHEET, 0));
+        card.addView(dark, new FrameLayout.LayoutParams(-1, -1));
         ImageView badge = new ImageView(this);
         badge.setImageDrawable(icon.getConstantState() == null ? icon : icon.getConstantState().newDrawable(getResources()));
+        // A round picture on the round corner of the card, whatever shape the app gave it.
+        badge.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        badge.setBackground(SettingsStyle.shape(this, 0, 19, 0));
+        badge.setClipToOutline(true);
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         top.topMargin = -dp(19);
         card.setClipChildren(false);
         card.setClipToPadding(false);
         card.addView(badge, top);
-        View dark = new View(this);
-        dark.setBackground(SettingsStyle.shape(this, 0xFF000000, 18, 0));
-        card.addView(dark, new FrameLayout.LayoutParams(-1, -1));
         return card;
     }
 
@@ -309,12 +380,12 @@ public final class TasksActivity extends Activity {
         for (int i = 0; i < 2; i++) {
             paint.setColor(tones[i]);
             paint.setMaskFilter(new android.graphics.BlurMaskFilter(blurs[i], android.graphics.BlurMaskFilter.Blur.OUTER));
-            canvas.drawRoundRect(card, 4.5f, 4.5f, paint);
+            canvas.drawRoundRect(card, SettingsStyle.SHEET / 4f, SettingsStyle.SHEET / 4f, paint);
         }
         // The blur can leave a streak across the middle.
         paint.setMaskFilter(null);
         paint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
-        canvas.drawRoundRect(card, 4.5f, 4.5f, paint);
+        canvas.drawRoundRect(card, SettingsStyle.SHEET / 4f, SettingsStyle.SHEET / 4f, paint);
         return small;
     }
 

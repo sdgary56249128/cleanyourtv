@@ -1,0 +1,183 @@
+// The personal Home of both TVs. A build sets, before applying this:
+//   homeSettings   the settings activity, when it extends FontSettingsActivity
+//   homeActivities further activities for the manifest
+//   ownKeyService  true when the build brings its own HomeKeyService over ReferenceHomeKeyService
+apply from: rootProject.file('../shared-home/wifi-status.gradle')
+
+def settingsActivity = project.ext.has('homeSettings') ? project.ext.homeSettings : '.FontSettingsActivity'
+def moreActivities = project.ext.has('homeActivities') ? project.ext.homeActivities : []
+def ownKeyService = project.ext.has('ownKeyService') && project.ext.ownKeyService
+
+def reference = rootProject.file('../../launcher/app/src/main')
+def generatedJava = layout.buildDirectory.dir('generated/reference/java')
+def generatedManifest = layout.buildDirectory.file('generated/personal/AndroidManifest.xml')
+
+tasks.register('referenceSources', Sync) {
+    inputs.files(fileTree(rootProject.file('../shared-home')) { include '*.gradle' })
+    inputs.property('ownKeyService', ownKeyService)
+    from new File(reference, 'java')
+    into generatedJava
+    doLast {
+        // Keep the installed screensaver component while extending its shared implementation.
+        def original = new File(generatedJava.get().asFile, 'com/gathin/tvhome/ClockDream.java')
+        def renamed = new File(original.parentFile, 'ReferenceClockDream.java')
+        renamed.text = original.text.replaceAll('\\bClockDream\\b', 'ReferenceClockDream')
+        original.delete()
+        // Reuse the shared wallpaper players and their existing minute ticks.
+        def patches = [
+            // Every picture the owner sent is shown, whatever its file size, count or pixels: a big one is only decoded smaller.
+            'WallpaperRotation.java': [
+                [' && entry.length() <= 10 * 1024 * 1024', ''],
+                ['                if (result.size() == 100) break;\n', '']
+            ],
+            // The single wallpaper keeps its place in the rotation once photos from a phone join it.
+            'Config.java': [
+                ['if (wallpapers.isEmpty() && wallpaper != null) wallpapers.add(wallpaper);', 'if (wallpaper != null) wallpapers.add(wallpaper);'],
+                // Zero is a choice on the TV too: the collection stays on one picture, which Left and Right may still change.
+                ['"wallpaper_rotation_minutes", -1), rotationMinutes, 1, 1440)', '"wallpaper_rotation_minutes", -1), rotationMinutes, 0, 1440)'],
+                // Pictures are shown as they are: the words over them bring their own shade.
+                ['wallpaperDim = chosenRange(choices.getInt("wallpaper_dim", -1), wallpaperDim, 0, 90);', 'wallpaperDim = 0;'],
+                ['if (rotationMinutes > 0 && dir != null && wallpaperEnabled) {', 'if (dir != null && wallpaperEnabled) {']
+            ],
+            'WallpaperPlayer.java': [
+                ['if (!WallpaperSize.accepted(width / sample, height / sample)) return null;', 'while (!WallpaperSize.accepted(width / sample, height / sample) && sample < 64) sample *= 2;']
+            ],
+            'ClockScene.java': [
+                ['if (!WallpaperSize.accepted(width / sample, height / sample)) return null;', 'while (!WallpaperSize.accepted(width / sample, height / sample) && sample < 64) sample *= 2;']
+            ]
+        ]
+        addThemeLibrary(new File(generatedJava.get().asFile, 'com/gathin/tvhome'))
+        recognizePersonalHome(new File(generatedJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java'), 'FontHomeActivity')
+        hideWifiName(new File(generatedJava.get().asFile, 'com/gathin/tvhome/MainActivity.java'))
+        patches['HomeKeyService.java'] = [[
+            '    static void reloadAppKeys() {',
+            '''    static void reloadProfile() {
+        HomeKeyService service = running;
+        if (service == null) return;
+        RemoteKeys.release(service);
+        VolumeKeys.stop();
+        if (service.gamepads != null) { service.gamepads.stop(); service.gamepads = null; }
+        service.disarmStandbyExit();
+        service.loadConfig();
+    }
+
+    static void reloadAppKeys() {'''
+        ]]
+        patches['InputKeyService.java'] = [[
+            '    static void reloadAppKeys() {',
+            '''    static void reloadProfile() {
+        InputKeyService service = running;
+        if (service == null) return;
+        RemoteKeys.release(service);
+        VolumeKeys.stop();
+        if (service.gamepads != null) { service.gamepads.stop(); service.gamepads = null; }
+        service.onServiceConnected();
+    }
+
+    static void reloadAppKeys() {'''
+        ]]
+        patches.each { name, replacements ->
+            def file = new File(generatedJava.get().asFile, 'com/gathin/tvhome/' + name)
+            def text = file.text
+            replacements.each { pair ->
+                if (text.count(pair[0]) != 1) throw new GradleException('Personal source hook changed: ' + name)
+                text = text.replace(pair[0], pair[1])
+            }
+            file.text = text
+        }
+        // Keeps the public HomeKeyService component name while the build wraps its key events.
+        if (ownKeyService) {
+            def service = new File(generatedJava.get().asFile, 'com/gathin/tvhome/HomeKeyService.java')
+            new File(service.parentFile, 'ReferenceHomeKeyService.java').text =
+                    service.text.replaceAll('\\bHomeKeyService\\b', 'ReferenceHomeKeyService')
+            service.delete()
+        }
+    }
+}
+
+tasks.register('personalManifest') {
+    inputs.file(new File(reference, 'AndroidManifest.xml'))
+    inputs.property('activities', [settingsActivity] + moreActivities)
+    outputs.file(generatedManifest)
+    doLast {
+        def manifest = new groovy.util.XmlParser(false, false).parse(new File(reference, 'AndroidManifest.xml'))
+        def queries = manifest.queries[0]
+        ['org.videolan.vlc', 'com.tailscale.ipn', 'com.adguard.android', 'com.gathin.tvhome.helper'].each { name ->
+            queries.appendNode('package', ['android:name': name])
+        }
+        queries.appendNode('intent').appendNode('action', ['android:name': 'android.settings.INTERNAL_STORAGE_SETTINGS'])
+        // Lets the Wi-Fi menu ask for a fresh list of nearby networks.
+        manifest.appendNode('uses-permission', ['android:name': 'android.permission.CHANGE_WIFI_STATE'])
+        def application = manifest.application[0]
+        [['.MainActivity', '.FontHomeActivity'], ['.LauncherSettingsActivity', settingsActivity],
+         ['.ClockActivity', '.FontClockActivity']].each { pair ->
+            def activity = application.activity.find { it.attributes()['android:name'] == pair[0] }
+            if (activity == null) throw new GradleException('Reference activity missing: ' + pair[0])
+            activity.attributes()['android:name'] = pair[1]
+            def alias = application.appendNode('activity-alias', ['android:name': pair[0],
+                'android:targetActivity': pair[1], 'android:exported': activity.attributes()['android:exported']])
+            activity.'intent-filter'.toList().each { filter -> activity.remove(filter); alias.append(filter) }
+        }
+        (['.ThemeLibraryActivity', '.WallpaperGalleryActivity', '.SystemInfoActivity'] + moreActivities).each { name ->
+            application.appendNode('activity', ['android:name': name, 'android:exported': 'false', 'android:screenOrientation': 'landscape'])
+        }
+        application.appendNode('activity', ['android:name': '.TasksShortcut', 'android:exported': 'false',
+            'android:excludeFromRecents': 'true', 'android:taskAffinity': '', 'android:theme': '@android:style/Theme.NoDisplay'])
+        // Checks the caller's signature itself (WallpaperInbox).
+        application.appendNode('provider', ['android:name': '.WallpaperInbox', 'android:exported': 'true',
+            'android:authorities': 'com.gathin.tvhome.wallpapers'])
+        application.appendNode('provider', ['android:name': '.ProfileProvider', 'android:exported': 'true',
+            'android:authorities': 'com.gathin.tvhome.profile', 'android:permission': 'android.permission.WRITE_SECURE_SETTINGS'])
+        application.appendNode('provider', ['android:name': '.HomeDiagnosticsProvider', 'android:exported': 'true',
+            'android:authorities': 'com.gathin.tvhome.diagnostics', 'android:permission': 'android.permission.WRITE_SECURE_SETTINGS'])
+        def output = generatedManifest.get().asFile
+        output.parentFile.mkdirs()
+        output.text = groovy.xml.XmlUtil.serialize(manifest)
+    }
+}
+
+android {
+    namespace 'com.gathin.tvhome'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.gathin.tvhome'
+        minSdk 26
+        targetSdk 34
+        resourceConfigurations += ['en', 'zh-rTW', 'ja']
+        manifestPlaceholders = [bootListing: 'false', launcherProcessName: 'com.gathin.tvhome']
+    }
+    sourceSets {
+        main {
+            java.srcDir generatedJava
+            java.srcDir rootProject.file('../shared-home/src/main/java')
+            res.srcDir rootProject.file('../shared-home/src/main/res')
+            res.srcDir new File(reference, 'res')
+            manifest.srcFile generatedManifest
+        }
+        // Overrides the reference config.xml; res/ of a build's own release folder must not repeat a value.
+        release.res.srcDir rootProject.file('../shared-home/src/release/res')
+        test.java.srcDir rootProject.file('../../launcher/app/src/test/java')
+        test.java.srcDir rootProject.file('../shared-home/src/test/java')
+    }
+    buildTypes.release {
+        minifyEnabled true
+        shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), rootProject.file('../../launcher/app/proguard-rules.pro')
+        signingConfig signingConfigs.debug
+    }
+    packagingOptions.resources.excludes += ['kotlin/**', 'META-INF/*.version', 'META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'personalManifest', 'referenceSources' }
+dependencies {
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// Neither TV ships the repository's themes; -PbundleThemeLibrary=true packs them again.
+ext.bundleThemeLibrary = providers.gradleProperty('bundleThemeLibrary').getOrElse('false').toBoolean()
+apply from: rootProject.file('../shared-home/theme-library.gradle')

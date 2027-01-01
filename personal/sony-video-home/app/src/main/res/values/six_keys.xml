@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="sixKey" />
+    <string name="six_key_name">Button %1$d</string>
+    <string name="six_key_missing">not recorded</string>
+    <string name="six_key_record">Record this button</string>
+    <string name="six_key_rename">Button name</string>
+    <string name="six_key_short">Short press opens</string>
+    <string name="six_key_long">Long press opens</string>
+    <string name="six_key_reset">Follow the theme</string>
+    <string name="six_key_record_first">Record this button first</string>
+    <string name="six_key_press">Press “%1$s” on the remote</string>
+    <string name="six_key_press_help">Only the remote’s app buttons are recorded. Back cancels.</string>
+    <string name="six_key_taken">Already used for “%1$s”. Press another button.</string>
+    <string name="six_key_recorded">Recorded %1$s</string>
+    <string name="six_key_help">What the short and the long press open</string>
+    <string name="six_key_record_help">Press the button on the remote once</string>
+    <string name="six_key_reset_help">Forget both choices made here</string>
+    <string name="six_key_long_value">long press: %1$s</string>
+</resources>

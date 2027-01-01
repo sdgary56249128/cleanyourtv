@@ -1,5 +1,8 @@
 package com.gathin.tvhome;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -12,6 +15,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -55,12 +59,35 @@ final class WallpaperPlayer {
 
     private static final class Picture {
         final Bitmap bitmap, blurred;
+        /** WallpaperDepth: its source until the steps are made; both null unless this Home is staged. */
+        Bitmap small;
+        Bitmap[] steps;
         Picture(Bitmap bitmap, Bitmap blurred) { this.bitmap = bitmap; this.blurred = blurred; }
         void release() {
             if (bitmap != null) bitmap.recycle();
             if (blurred != null) blurred.recycle();
         }
     }
+    /**
+     * A Home whose header scrolls away moves its wallpaper too: under the dock it is larger, dark and out of focus, and
+     * the next picture fades in while it settles to its size. Null on every other Home, which keeps one still picture.
+     */
+    private final WallpaperDepth soft;
+    private Bitmap[] steps;
+    private static final float DEEP_ZOOM = .22f, SWAP_ZOOM = .12f;
+    private static final long SWAP_MS = 900, RETRY_MS = 200;
+    private static final PathInterpolator SETTLE = new PathInterpolator(.3f, .15f, .1f, 1f);
+    /** Whether pictures may move and fade. */
+    boolean moving;
+    /** Another picture each time Home names a new app, in place of an interval. */
+    /** The wallpaper goes out of focus under the dock; without it, it keeps its size and still fades between pictures. */
+    private final boolean zooms;
+    /** How far the page is below the dock, 0 to 1, and how far something over Home has brought the clear picture back. */
+    private float depth, lift;
+    private ValueAnimator swap, lifting;
+    private View incoming;
+    private boolean incomingDeep;
+    private float swapped;
     private boolean active;
     private boolean closed;
     private boolean loading;
@@ -77,12 +104,13 @@ final class WallpaperPlayer {
     private LocalDate sunDay;
     private int[] sun;
 
-    WallpaperPlayer(Context context, FrameLayout root, Config config) {
+    WallpaperPlayer(Context context, FrameLayout root, Config config, boolean staged) {
         this.root = root;
         frostLevel = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
                 .getInt(FrostedDock.BLUR_KEY, 0);
         backgroundColor = config.backgroundColor;
         files = new ArrayList<>(config.wallpapers);
+        zooms = staged && config.animations;
         interval = config.wallpaperRotationMinutes * 60_000L;
         bitmapConfig = config.wallpaperTrueColor ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         // The dim is painted into the picture (decode), so no full-screen shade layer is drawn on every frame.
@@ -105,12 +133,17 @@ final class WallpaperPlayer {
         image = new ImageView(context);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        soft = staged && config.wallpaperEnabled && !files.isEmpty() ? new WallpaperDepth(context) : null;
         names = config.wallpaperCaptions && config.wallpaperEnabled && !files.isEmpty()
                 ? WallpaperCaptions.read(files.get(0).getParentFile()) : Collections.emptyMap();
         caption = names.isEmpty() ? null : makeCaption(context, root);
         if (config.wallpaperEnabled && !files.isEmpty()) {
             root.addView(image, 0, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            if (soft != null) {
+                root.addView(soft, 1, new FrameLayout.LayoutParams(-1, -1));
+                place();
+            }
             showFirst();
         }
     }
@@ -128,7 +161,12 @@ final class WallpaperPlayer {
         while (first != null) {
             Picture picture = decode(first);
             if (picture != null) {
-                show(picture);
+                show(picture, false);
+                // Home's first frame does not wait for these.
+                if (picture.small != null) decoder.execute(() -> {
+                    Bitmap[] made = WallpaperDepth.steps(picture.small);
+                    root.post(() -> { if (!closed && current == picture.bitmap) setSteps(made); });
+                });
                 // The picture covers the whole screen: the root's plain colour under it is overdraw.
                 root.setBackground(null);
                 displayed = first.getName();
@@ -152,13 +190,16 @@ final class WallpaperPlayer {
 
     void stop() {
         active = false;
+        settle();
     }
 
     /** Drops the wallpaper texture when Home is hidden and Android asks the process to free memory. */
     void releaseForMemoryPressure() {
         if (current == null) return;
+        settle();
         hideShowcase();
         image.setImageDrawable(null);
+        if (soft != null) setSteps(null);
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
@@ -181,6 +222,8 @@ final class WallpaperPlayer {
     void close() {
         active = false;
         closed = true;
+        settle();
+        if (lifting != null) lifting.cancel();
         hideShowcase();
         decoder.shutdownNow();
     }
@@ -199,11 +242,49 @@ final class WallpaperPlayer {
             selected = WallpaperRotation.pick(playable, previous, order, random);
         }
         if (selected == null || selected.getName().equals(displayed)) return;
-        File next = selected;
+        load(selected, previous, changed);
+    }
+
+    /**
+     * The next or the previous picture of everything Home has, by hand; it stays until the rotation's next turn. Where
+     * one picture was chosen, that choice moves with it. False when there is no other picture.
+     */
+    boolean step(int by) {
+        if (soft == null || displayed.isEmpty()) return false;
+        Context context = root.getContext();
+        File dir = Config.dir(context), single = dir == null ? null : new File(dir, Config.WALLPAPER_NAME);
+        List<File> all = dir == null ? new ArrayList<>() : new ArrayList<>(WallpaperRotation.images(new File(dir, "wallpapers")));
+        if (single != null && single.length() > 0) all.add(single);
+        if (all.size() < 2) return false;
+        if (loading || !active || closed) return true;
+        settle();
+        int at = 0;
+        for (int i = 0; i < all.size(); i++) if (all.get(i).getName().equals(displayed)) at = i;
+        at = (at + by + all.size()) % all.size();
+        File next = all.get(at);
+        count = (at + 1) + " / " + all.size();
+        if (WallpaperRotation.find(files, next.getName()) == null) {   // one fixed picture
+            files.clear();
+            files.add(next);
+            stepped = next.getName();
+        }
+        load(next, displayed, 0);
+        return true;
+    }
+
+    /** Where step went, "2 / 5"; and the picture it chose in place of a fixed one, or null. */
+    String count = "", stepped;
+    /** Told when the picture behind has changed, also halfway. */
+    Runnable watcher;
+
+    private void load(File next, String previous, long changed) {
         loading = true;
         decoder.execute(() -> {
             Picture picture = decode(next);
-            root.post(() -> {
+            if (picture != null) picture.steps = WallpaperDepth.steps(picture.small);
+            root.post(new Runnable() { @Override public void run() {
+                // Halfway between the dock and the rows under it both pictures show: the change waits for the page.
+                if (soft != null && !closed && active && depth() > 0 && depth() < 1) { root.postDelayed(this, RETRY_MS); return; }
                 loading = false;
                 if (closed || !active) {
                     if (picture != null) picture.release();
@@ -215,14 +296,14 @@ final class WallpaperPlayer {
                     update();
                     return;
                 }
-                show(picture);
+                show(picture, true);
                 displayed = next.getName();
                 showCaption(true);
                 long now = System.currentTimeMillis();
                 if ((!displayed.equals(previous) || changed == 0) && WallpaperRotation.clockSet(now)) {
                     preferences.edit().putString("image", displayed).putLong("changed", now).apply();
                 }
-            });
+            } });
         });
     }
 
@@ -305,20 +386,124 @@ final class WallpaperPlayer {
     }
 
     /** Puts a picture on screen and releases the previous one after a frame has drawn the new one. */
-    private void show(Picture picture) {
+    private void show(Picture picture, boolean fade) {
+        if (soft != null && fade && moving && current != null) { fadeIn(picture); return; }
+        if (soft != null) setSteps(picture.steps);
         Bitmap bitmap = picture.bitmap;
         Bitmap old = current;
         current = bitmap;
         frost.set(picture.blurred);
         root.invalidate();
-        View grid = root.findViewById(R.id.grid);
-        if (grid != null) grid.invalidate();
+        glass();
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
         image.setImageBitmap(bitmap);
         if (showcase != null) showcase.setImageBitmap(bitmap);
         if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
     }
+
+    // ---- staged ------------------------------------------------------------------------------------
+
+    /** 0 at the dock, 1 once the rows under it have the screen. */
+    void setDepth(float next) {
+        if (!zooms || soft == null || next == depth) return;
+        depth = next;
+        place();
+    }
+
+    /** The clear picture comes back while something without tiles lies over Home. */
+    void lift(boolean up, long ms) {
+        if (soft == null) return;
+        if (lifting != null) lifting.cancel();
+        lifting = null;
+        float to = up ? 1 : 0;
+        if (depth == 0) { lift = to; return; }   // it was clear already
+        if (ms <= 0) { lift = to; place(); glass(); return; }
+        lifting = ValueAnimator.ofFloat(lift, to).setDuration(ms);
+        lifting.setInterpolator(SETTLE);
+        lifting.addUpdateListener(a -> { lift = (float) a.getAnimatedValue(); place(); glass(); });
+        lifting.start();
+    }
+
+    /** The dock's glass is painted again, for where it is now; a scroll does that by itself. */
+    void glass() {
+        View grid = root.findViewById(R.id.grid);
+        if (grid != null) grid.invalidate();
+        if (watcher != null) watcher.run();
+    }
+
+    private float depth() { return depth * (1 - lift); }
+
+    private void setSteps(Bitmap[] next) { steps = next; soft.set(next); place(); glass(); }
+
+    /** One full-screen picture at a time; scale and alpha measure nothing again. */
+    private void place() {
+        float depth = steps == null ? 0 : depth(), zoom = 1 + DEEP_ZOOM * depth;
+        boolean clear = depth <= (soft == null ? 0 : WallpaperDepth.CLEAR);
+        scale(image, zoom);
+        if (clear) image.setColorFilter(WallpaperDepth.shade(depth));
+        image.setVisibility(clear ? View.VISIBLE : View.INVISIBLE);
+        soft.setVisibility(clear ? View.INVISIBLE : View.VISIBLE);
+        if (!clear) { scale(soft, zoom); soft.setDepth(depth); }
+        frost.setDepth(depth, zoom);
+        if (incoming == null) return;
+        float in = SETTLE.getInterpolation(swapped);
+        scale(incoming, zoom * (1 + SWAP_ZOOM * (1 - in)));
+        incoming.setAlpha(in);
+        // Off to the other place meanwhile: the new picture is already there under it.
+        if (incomingDeep) { ((WallpaperDepth) incoming).setDepth(depth); incoming.setVisibility(clear ? View.INVISIBLE : View.VISIBLE); }
+    }
+
+    private static void scale(View view, float by) { view.setScaleX(by); view.setScaleY(by); }
+
+    private void fadeIn(Picture picture) {
+        settle();
+        incomingDeep = depth() >= 1 && steps != null && picture.steps != null;
+        Bitmap old = current;
+        current = picture.bitmap;
+        if (incomingDeep) {
+            WallpaperDepth view = new WallpaperDepth(root.getContext());
+            view.set(picture.steps);
+            incoming = view;
+            // The one that is hidden now changes at once.
+            image.setImageBitmap(picture.bitmap);
+        } else {
+            ImageView view = new ImageView(root.getContext());
+            view.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            view.setImageBitmap(picture.bitmap);
+            incoming = view;
+            setSteps(picture.steps);
+        }
+        if (showcase != null) showcase.setImageBitmap(picture.bitmap);
+        swapped = 0;
+        place();
+        root.addView(incoming, root.indexOfChild(incomingDeep ? soft : image) + 1, new FrameLayout.LayoutParams(-1, -1));
+        frost.blendTo(picture.blurred);
+        swap = ValueAnimator.ofFloat(0, 1).setDuration(SWAP_MS);
+        swap.setInterpolator(new android.view.animation.LinearInterpolator());
+        swap.addUpdateListener(a -> {
+            swapped = (float) a.getAnimatedValue();
+            place();
+            frost.blend(SETTLE.getInterpolation(swapped));
+            glass();
+        });
+        swap.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator done) {
+                swap = null;
+                root.removeView(incoming);
+                incoming = null;
+                if (incomingDeep) setSteps(picture.steps); else image.setImageBitmap(picture.bitmap);
+                frost.set(picture.blurred);
+                glass();
+                if (old != null && old != picture.bitmap) image.postDelayed(old::recycle, 500);
+            }
+        });
+        swap.start();
+    }
+
+    /** A change under way is finished at once. */
+    private void settle() { if (swap != null) swap.end(); }
 
     /** Reuses the displayed bitmap and keeps its original aspect ratio. */
     boolean showShowcase() {
@@ -349,6 +534,10 @@ final class WallpaperPlayer {
 
     boolean drawFrost(Canvas canvas, View parent, android.graphics.RectF rect, float radius) {
         return frost.draw(canvas, root, parent, rect, radius);
+    }
+
+    boolean drawFrost(Canvas canvas, View parent, android.graphics.RectF rect, float radius, android.graphics.Shader tint) {
+        return frost.draw(canvas, root, parent, rect, radius, tint);
     }
 
     private Picture decode(File file) {
@@ -394,10 +583,12 @@ final class WallpaperPlayer {
             Bitmap blurred = null;
             try { blurred = FrostedDock.prepare(decoded, frostLevel); }
             catch (RuntimeException | OutOfMemoryError ignored) { /* Use the light glass fallback. */ }
+            Bitmap small = !zooms ? null : WallpaperDepth.small(decoded);
             Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu == null) return new Picture(decoded, blurred);
-            decoded.recycle();
-            return new Picture(gpu, blurred);
+            Picture picture = new Picture(gpu == null ? decoded : gpu, blurred);
+            picture.small = small;
+            if (gpu != null) decoded.recycle();
+            return picture;
         } catch (Exception | OutOfMemoryError failure) {
             return null;
         }

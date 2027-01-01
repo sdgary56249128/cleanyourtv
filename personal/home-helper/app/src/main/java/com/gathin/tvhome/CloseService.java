@@ -24,10 +24,12 @@ import java.util.Objects;
 /**
  * Presses "Force stop" on the TV's own app page, the only way Android leaves an ordinary app. It acts only while
  * TasksActivity asks, and only on two pages it can name for certain; the page also has Uninstall and Clear data on it.
+ * The one other thing it presses is AdGuard's main switch, and only to turn it on.
  */
 public final class CloseService extends AccessibilityService {
     private static final String SETTINGS = "com.android.tv.settings";
-    private static final long STEP_MS = 120, PAGE_MS = 6000, NO_BUTTON_MS = 1200;
+    static final String ADGUARD = "com.adguard.android";
+    private static final long STEP_MS = 120, PAGE_MS = 6000, NO_BUTTON_MS = 1200, PROTECT_MS = 12_000, SETTLED_MS = 800;
     private static CloseService running;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -35,7 +37,7 @@ public final class CloseService extends AccessibilityService {
     private String forceStop, warning, current;
     private Runnable done;
     private TextView cover;
-    private long opened, seen;
+    private long opened, seen, checkedSince;
     private boolean asked;
 
     static boolean ready() { return running != null; }
@@ -48,6 +50,43 @@ public final class CloseService extends AccessibilityService {
         service.done = done;
         service.next();
         return true;
+    }
+
+    /** Opens AdGuard behind a cover, turns its main switch on unless it does that itself, and tells {@code done} whether it is on.
+     *  AdGuard needs 10 to 20 s for the connection itself; it goes on with that behind Home, whose capsule shows when it is up. */
+    static boolean protect(java.util.function.Consumer<Boolean> done) {
+        CloseService service = running;
+        if (service == null || service.current != null) return false;
+        Intent open = service.getPackageManager().getLeanbackLaunchIntentForPackage(ADGUARD);
+        if (open == null) return false;
+        service.current = ADGUARD;
+        service.cover(service.getString(R.string.vpn_starting));
+        service.asked = false;
+        service.seen = service.checkedSince = 0;
+        service.opened = SystemClock.uptimeMillis();
+        try { service.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)); }
+        catch (RuntimeException refused) { service.current = null; service.uncover(); return false; }
+        service.main.postDelayed(() -> service.protecting(done), STEP_MS);
+        return true;
+    }
+
+    private void protecting(java.util.function.Consumer<Boolean> then) {
+        long now = SystemClock.uptimeMillis();
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        List<AccessibilityNodeInfo> found = root == null || !ADGUARD.contentEquals(Objects.toString(root.getPackageName(), ""))
+                ? java.util.Collections.emptyList() : root.findAccessibilityNodeInfosByViewId(ADGUARD + ":id/main_switch");
+        if (found.size() == 1) {
+            if (seen == 0) seen = now;
+            // It may be starting by itself; only a switch that stays off is pressed, once.
+            if (!found.get(0).isChecked() && !asked && now - seen > NO_BUTTON_MS) asked = press(found.get(0));
+        }
+        boolean checked = found.size() == 1 && found.get(0).isChecked();
+        if (!checked) checkedSince = 0; else if (checkedSince == 0) checkedSince = now;
+        boolean on = checked && now - checkedSince >= SETTLED_MS;
+        if (!on && now - opened < PROTECT_MS) { main.postDelayed(() -> protecting(then), STEP_MS); return; }
+        current = null;
+        then.accept(on);
+        uncover();
     }
 
     @Override protected void onServiceConnected() {

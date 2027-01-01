@@ -28,6 +28,9 @@ final class RunningApps {
 
     private RunningApps() {}
 
+    /** Sony's TV app also shows every HDMI input, so nothing here ever closes it. */
+    static boolean locked(String app) { return app.equals("com.sony.dtv.tvx"); }
+
     static boolean allowed(Context context) {
         return context.checkSelfPermission(android.Manifest.permission.DUMP) == PackageManager.PERMISSION_GRANTED;
     }
@@ -93,6 +96,8 @@ final class RunningApps {
                 if (uid >= 0) seen.add(match.group(1));
                 continue;
             }
+            // The next section: it lists every process again, which went to the last app of this one.
+            if (line.length() > 2 && line.startsWith("  ") && line.charAt(2) != ' ') uid = -1;
             Matcher match = MEMORY.matcher(line);
             if (uid < 0 || !match.find()) continue;
             Long before = result.get(uid);

@@ -25,16 +25,21 @@
         <item>Keep the transfer screen open on the TV.</item><item>Sent</item><item>Not sent. Is the TV\u2019s screen still open?</item>
     </string-array>
     <string name="close_service">Close apps</string>
-    <string name="close_service_description">Presses Force stop on the TV\'s app page, only when you close an app in Running apps. It reads no other app.</string>
+    <string name="close_service_description">Presses Force stop on the TV\'s app page, only when you close an app in Running apps. Also turns AdGuard\'s main switch on when you choose it in the VPN menu. It reads no other app.</string>
     <string name="tasks_closing">Closing %1$s</string>
     <string name="tasks_close_all">Close all</string>
     <string name="tasks_hint">OK opens · Up closes this one · Down for Close all</string>
+    <string name="tasks_show_kept">OK also shows the apps that stay on · Down for the cards</string>
+    <string name="tasks_hide_kept">OK hides the apps that stay on · Down for the cards</string>
     <string name="tasks_memory">Memory   %1$s of %2$s used</string>
     <string name="tasks_freed">%1$s freed</string>
     <string name="tasks_none">No apps running</string>
     <string name="tasks_kept">%1$s   · stays on with Close all</string>
-    <string name="tasks_only_kept">Only VPN apps are running; they stay on</string>
+    <string name="tasks_locked">%1$s   · always stays on</string>
+    <string name="tasks_only_kept">Only apps that stay on are running</string>
     <string name="tasks_no_service">Turn on \u201cClose apps\u201d under Accessibility first</string>
     <string name="tasks_not_allowed">Not allowed to see running apps yet</string>
     <plurals name="tasks_count"><item quantity="one">%d app running</item><item quantity="other">%d apps running</item></plurals>
+    <string name="vpn_starting">Turning on AdGuard</string>
+    <string name="vpn_by_hand">AdGuard did not start. Press its switch.</string>
 </resources>
