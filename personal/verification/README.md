@@ -32,6 +32,12 @@ Chromecast 的 devices.chromecast 可額外填 mdns_name，值為 adb mdns servi
 
 每台通過後會存下設定，再比對兩台，差異列在 `setting_differences`；快捷鍵、App、桌布與訊號源本來就各自不同，不列入。小修改用 `--quick`：兩台都只跑首頁、選單、多工與待機時鐘開關；commit 前跑完整的一次。
 
+`--device all` 會兩台同時驗證。只有一台要快速跑時指定名稱，另一台同時跑完整的：
+
+```bash
+bash personal/verification/verify.sh --device all --install --quick sony
+```
+
 腳本驗證以 D-pad 進入設定，對包含主題庫的建置套用多圖主題、純配色主題及最後一項；精簡版核對無主題庫套用狀態。兩者皆核對原來的主題、設定、App 排序、停用清單與輔助服務。若中途斷線，work/tv-verification-pending 保留還原紀錄，下次連上先恢復。
 
 會將電視喚醒並切到首頁，結束時停在首頁。測試不按電源、音量或影音 App 快捷鍵，也不啟動影音播放。實體按鍵、語音收音、實際聲音、CEC 及廠商 HDMI 行為仍需人工驗證，不能用注入按鍵宣稱通過。

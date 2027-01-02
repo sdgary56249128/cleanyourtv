@@ -69,6 +69,10 @@ class VerificationGuardsTest(unittest.TestCase):
         self.assertFalse(verify.outside(page("[733,220][1392,560]"), 1920))
         self.assertFalse(verify.outside(page("[0,0][1920,1080]"), 1920))
 
+    def test_one_tv_can_be_quick_while_the_other_is_checked_in_full(self):
+        self.assertEqual([verify.is_quick(choice, name) for choice in (None, "all", "sony") for name in ("chromecast", "sony")],
+                         [False, False, True, True, False, True])
+
     def test_versions_are_taken_from_each_actual_project(self):
         self.assertGreater(verify.expected_version("chromecast"), 17)
         self.assertGreater(verify.expected_version("sony"), 13)

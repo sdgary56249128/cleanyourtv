@@ -46,6 +46,8 @@
     <string name="settings_weather">天気</string>
     <string name="settings_weather_help">ホームの時計の下に表示 · データ：Open-Meteo.com</string>
     <string name="weather_today">今日</string>
+    <string name="weather_hour">%1$d時</string>
+    <string name="weather_until">M/d HH:mm \'まで\'</string>
     <string name="weather_week">週間天気</string>
     <string name="weather_rain">降水 %1$s</string>
     <string name="weather_line">%1$d° %2$s</string>
@@ -88,5 +90,4 @@
     <string name="remote_input_key">入力切換</string>
     <string-array name="settings_opacity_levels"><item>透明</item><item>標準</item><item>不透明</item></string-array>
     <string name="rotation_none">切り替えない</string>
-    <string name="weather_change">決定キーで都市を変更</string>
 </resources>

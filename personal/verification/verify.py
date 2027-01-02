@@ -448,14 +448,27 @@ class Device:
         require(not self.selected(self.tree(), "/weatherCapsule"), "The weather did not open the week")
         self.in_screen("The week's weather")
         self.shot("weather-week")
-        # OK goes on to the places; only looked at, nothing is chosen.
+        require(self.selected(self.tree(), "/weatherToday"), "The week does not start on today")
+        words = lambda: [n.get("text") for n in self.tree().iter("node") if n.get("text")]
+        closed = len(words())
+        self.key("KEYCODE_DPAD_CENTER")
+        time.sleep(1)
+        require(len(words()) > closed, "OK on today does not open its hours")
+        self.in_screen("The hours of today")
+        self.shot("weather-hours")
+        self.key("KEYCODE_BACK")
+        time.sleep(1)
+        require(len(words()) == closed and self.selected(self.tree(), "/weatherToday"), "Back does not close the hours")
+        self.key("KEYCODE_DPAD_UP")
+        require(self.selected(self.tree(), "/weatherPlace"), "Up from today does not reach the place")
+        # OK on the place lists the places; only looked at, nothing is chosen.
         for name in ("weather-regions", "weather-cities"):
             self.key("KEYCODE_DPAD_CENTER")
             time.sleep(1)
             self.in_screen(name)
             self.shot(name)
             if name == "weather-regions" and "›" not in "".join(n.get("text", "") for n in self.tree().iter("node")):
-                raise RuntimeError("OK on the week does not list the regions")
+                raise RuntimeError("OK on the place does not list the regions")
             if name == "weather-regions": self.key("KEYCODE_DPAD_DOWN")
         for _ in range(3):
             self.key("KEYCODE_BACK")
@@ -463,7 +476,7 @@ class Device:
         require(self.selected(self.tree(), "/weatherCapsule"), "Back did not return to the weather")
         self.key("KEYCODE_DPAD_RIGHT")
         require(not self.selected(self.tree(), "/weatherCapsule"), "Right does not leave the weather")
-        self.checks.append("Weather opens the week, its places and closes step by step")
+        self.checks.append("Weather opens the week, the hours of today, its places and closes step by step")
 
     def in_screen(self, name):
         width = int(re.findall(r"(\d+)x\d+", self.shell("wm size"))[-1])
@@ -816,20 +829,26 @@ def command(log, args, env=None, cwd=ROOT):
     require(completed.returncode == 0, "Failed " + log.stem + "; see " + str(log))
 
 
+def is_quick(choice, name):
+    """Whether this TV gets the short run: --quick alone means every TV, --quick sony only that one."""
+    return choice in ("all", name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", choices=["all", *TARGETS], default="chromecast")
     parser.add_argument("--config", type=Path, default=ROOT / "work/tv-verification.json")
     parser.add_argument("--offline", action="store_true", help="build and host tests only; no TV contact")
     parser.add_argument("--skip-build", action="store_true", help="reuse local APKs; device checks still require the exact installed APK")
-    parser.add_argument("--quick", action="store_true", help="after a small change: Home, menus and running apps only")
+    parser.add_argument("--quick", nargs="?", const="all", choices=["all", *TARGETS],
+                        help="after a small change: Home, menus and running apps only; name one TV to check the other in full at the same time")
     parser.add_argument("--skip-host-tests", action="store_true", help="skip repository and profile Python tests")
     parser.add_argument("--install", action="store_true", help="back up and install a stale APK before device checks")
     parser.add_argument("--theme", help="apply this bundled theme after device verification")
     parser.add_argument("--worker", choices=TARGETS, help=argparse.SUPPRESS)
     parser.add_argument("--output", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.worker: return worker(args.worker, args.output, args.install, args.theme, args.quick)
+    if args.worker: return worker(args.worker, args.output, args.install, args.theme, is_quick(args.quick, args.worker))
     selected = list(TARGETS) if args.device == "all" else [args.device]
     stamp = "verification-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     output = ROOT / "work/verification" / stamp
@@ -841,7 +860,7 @@ def main():
         env[key] = value
     report = {"status": "failed", "devices_requested": selected, "hardware": "not run" if args.offline else {}, "output": str(output.relative_to(ROOT))}
     try:
-        if not (args.skip_host_tests or args.quick):
+        if not (args.skip_host_tests or all(is_quick(args.quick, name) for name in selected)):
             command(output / "repository-tests.log", [sys.executable, "personal/verification/repository_tests.py"], env)
             for name, directory, pattern in [("profile-tests", "personal/device-profiles", "test_*.py"), ("verification-tests", "personal/verification", "test_*.py")]:
                 command(output / (name + ".log"), [sys.executable, "-m", "unittest", "discover", "-s", directory, "-p", pattern, "-v"], env)
@@ -868,7 +887,7 @@ def main():
                 device_env.pop("TV_PORT", None)
                 child = [sys.executable, "-I", str(Path(__file__).resolve()), "--worker", name, "--output", str(output / name)]
                 if args.install: child.append("--install")
-                if args.quick: child.append("--quick")
+                if is_quick(args.quick, name): child.append("--quick")
                 if args.theme: child.extend(["--theme", args.theme])
                 try: command(output / (name + "-device.log"), child, device_env)
                 except RuntimeError:

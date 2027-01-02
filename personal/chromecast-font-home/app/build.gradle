@@ -3,6 +3,6 @@ plugins { id 'com.android.application' }
 apply from: rootProject.file('../shared-home/glass-home.gradle')
 
 android.defaultConfig {
-    versionCode 54
-    versionName '5.10-shared'
+    versionCode 55
+    versionName '5.11-shared'
 }

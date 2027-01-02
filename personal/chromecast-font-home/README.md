@@ -17,7 +17,7 @@ cd personal/chromecast-font-home
 ./gradlew --no-daemon --no-watch-fs --max-workers=2 testReleaseUnitTest lintRelease assembleRelease
 ```
 
-輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 5.10-shared，versionCode 54。採用與參考版相同的本機 debug 簽章。
+輸出為 app/build/outputs/apk/release/app-release.apk，套件 com.gathin.tvhome，versionName 5.11-shared，versionCode 55。採用與參考版相同的本機 debug 簽章。
 
 跨版本覆蓋更新需使用相同簽章，且 versionCode 至少為目前安裝值。
 

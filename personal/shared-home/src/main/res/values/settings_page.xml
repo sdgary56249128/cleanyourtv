@@ -53,6 +53,8 @@
     <string name="settings_weather">Weather</string>
     <string name="settings_weather_help">Under the clock on Home · data: Open-Meteo.com</string>
     <string name="weather_today">Today</string>
+    <string name="weather_hour">%1$02d</string>
+    <string name="weather_until">\'until\' MMM d HH:mm</string>
     <string name="weather_week">This week</string>
     <string name="weather_rain">Rain %1$s</string>
     <string name="weather_line">%1$d° %2$s</string>
@@ -99,5 +101,4 @@
     <string name="remote_input_key">Input</string>
     <string-array name="settings_opacity_levels"><item>Clear</item><item>Standard</item><item>Solid</item></string-array>
     <string name="rotation_none">Off</string>
-    <string name="weather_change">OK changes the city</string>
 </resources>

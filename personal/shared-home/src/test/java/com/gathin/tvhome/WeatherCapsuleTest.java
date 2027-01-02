@@ -11,6 +11,20 @@ public class WeatherCapsuleTest {
         for (int[] item : cases) assertEquals("code " + item[0], item[1], WeatherCapsule.kind(item[0]));
     }
 
+    @Test public void theHoursStartWithTheOneThatIsRunning() {
+        String[] times = {"2027-01-02T12:00", "2027-01-02T13:00", "2027-01-02T14:00"};
+        assertEquals(0, WeatherCapsule.first(times, java.time.LocalDateTime.parse("2027-01-02T12:59")));
+        assertEquals(1, WeatherCapsule.first(times, java.time.LocalDateTime.parse("2027-01-02T13:00")));
+        assertEquals(3, WeatherCapsule.first(times, java.time.LocalDateTime.parse("2027-01-02T15:00")));
+    }
+
+    @Test public void todaysRainIsWhatIsLeftOfToday() {
+        String[] times = {"2027-01-02T08:00", "2027-01-02T22:00", "2027-01-02T23:00", "2027-01-03T00:00"};
+        int[] rain = {100, 2, 5, 90};
+        assertEquals(5, WeatherCapsule.rest(times, rain, java.time.LocalDateTime.parse("2027-01-02T22:10"), 100));
+        assertEquals(100, WeatherCapsule.rest(times, rain, java.time.LocalDateTime.parse("2027-01-04T01:00"), 100));
+    }
+
     @Test public void theNearestPlaceStandsInOnlyWhenItIsNear() {
         String[] spots = {"25.13,121.74", "25.04,121.56", "-33.87,151.21"};
         assertEquals(1, WeatherCapsule.nearest(spots, 25.05, 121.52));

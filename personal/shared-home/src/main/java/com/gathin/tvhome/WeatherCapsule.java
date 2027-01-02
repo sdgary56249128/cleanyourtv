@@ -25,8 +25,12 @@ final class WeatherCapsule {
     /** In the "weather" preferences: the chosen place as "latitude,longitude"; absent means automatic. */
     static final String CHOSEN = "chosen";
     private static final String HELPER = "content://com.gathin.tvhome.helper.weather";
-    private static final long EVERY_MS = 30 * 60_000L, TOO_OLD_MS = 3 * 60 * 60_000L, MOVE_MS = 6 * 60 * 60_000L, RETRY_MS = 60 * 60_000L;
+    private static final long EVERY_MS = 10 * 60_000L, TOO_OLD_MS = 3 * 60 * 60_000L, MOVE_MS = 6 * 60 * 60_000L, RETRY_MS = 60 * 60_000L;
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    /** The first places on the list, by the names the public notices use. */
+    private static final String[] COUNTIES = {"基隆市", "臺北市", "新北市", "桃園市", "新竹市", "新竹縣", "苗栗縣", "臺中市", "彰化縣", "南投縣", "雲林縣",
+            "嘉義市", "嘉義縣", "臺南市", "高雄市", "屏東縣", "宜蘭縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣", "連江縣"};
+    private static final int HOURS = 12;
     /** Kept for the next Home, so a rebuild does not blink. */
     private static Bundle latest;
     /** Asking for a location that never comes is not repeated on every return to Home. */
@@ -113,8 +117,49 @@ final class WeatherCapsule {
             }
             Bundle found = answer;
             found.putString("name", name(place));
-            main.post(() -> { if (place.equals(wanted())) latest = found; if (active) show(); if (active && ready != null && place.equals(wanted())) ready.run(); });
+            // A new place waits for its notices too; otherwise the weather does not, and the last ones stand until they are here.
+            if (ready == null) main.post(() -> { Bundle old = latest; if (old != null && place.equals(old.getString("place"))) notices(old, found); arrived(place, found, null); });
+            Bundle notices = null;
+            String county = county(place);
+            if (county != null) try { notices = context.getContentResolver().call(Uri.parse(HELPER), "alerts", county, null); }
+            catch (RuntimeException noHelper) { /* not installed, or updating */ }
+            Bundle heard = notices == null ? Bundle.EMPTY : notices;
+            main.post(() -> { notices(heard, found); arrived(place, found, ready); });
         });
+    }
+
+    private static void notices(Bundle from, Bundle to) {
+        to.putStringArray("closure", from.getStringArray("closure"));
+        to.putStringArray("alerts", from.getStringArray("alerts"));
+        to.putLongArray("until", from.getLongArray("until"));
+    }
+
+    private void arrived(String place, Bundle found, Runnable ready) {
+        found.putString("place", place);
+        if (place.equals(wanted())) latest = found;
+        if (active) show();
+        if (active && ready != null && place.equals(wanted())) ready.run();
+    }
+
+    /** The notice that goes on the capsule: a closure before any warning; null while there is none. */
+    private static String notice(Bundle now) {
+        String[] closure = now.getStringArray("closure");
+        if (closure != null) return closure[0];
+        java.util.List<String> alerts = alerts(now, null);
+        return alerts.isEmpty() ? null : alerts.get(0) + (alerts.size() > 1 ? " +" + (alerts.size() - 1) : "");
+    }
+
+    /** The warnings that have not ended yet, with their end when a format is given. */
+    private static java.util.List<String> alerts(Bundle now, java.time.format.DateTimeFormatter end) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        String[] names = now.getStringArray("alerts");
+        long[] until = now.getLongArray("until");
+        for (int i = 0; names != null && until != null && i < names.length; i++) {
+            if (until[i] <= System.currentTimeMillis()) continue;
+            found.add(end == null ? names[i].replaceAll("[(（].*", "")
+                    : names[i] + " " + end.format(java.time.Instant.ofEpochMilli(until[i]).atZone(java.time.ZoneId.of("Asia/Taipei"))));
+        }
+        return found;
     }
 
     private boolean on() {
@@ -128,9 +173,18 @@ final class WeatherCapsule {
         int kind = kind(now.getInt("code"));
         String name = context.getResources().getStringArray(R.array.weather_names)[kind];
         String line = context.getString(R.string.weather_line, now.getInt("temperature"), name), where = now.getString("name");
-        int[] rain = now.getIntArray("rain");   // today's, the same number as in the week
-        if (rain != null && rain.length > 0 && rain[0] != Integer.MIN_VALUE) line += "  " + context.getString(R.string.weather_rain, rain[0] + "%");
-        view.setText(where == null ? line : where + "  " + line);
+        int rain = today(now);   // the same number as in the week
+        if (rain != Integer.MIN_VALUE) line += "  " + context.getString(R.string.weather_rain, rain + "%");
+        if (where != null) line = where + "  " + line;
+        String notice = notice(now);
+        if (notice == null) view.setText(line);
+        else {
+            android.text.SpannableString both = new android.text.SpannableString(line + "  " + notice);
+            android.content.res.ColorStateList amber = new android.content.res.ColorStateList(
+                    new int[][]{{android.R.attr.state_focused}, {}}, new int[]{NOTICE_DARK, NOTICE});
+            both.setSpan(new android.text.style.TextAppearanceSpan(null, 0, 0, amber, null), line.length() + 2, both.length(), 0);
+            view.setText(both);
+        }
         view.setCompoundDrawablesRelativeWithIntrinsicBounds(icon(kind, now.getBoolean("day")), 0, 0, 0);
         view.setVisibility(View.VISIBLE);
     }
@@ -159,16 +213,27 @@ final class WeatherCapsule {
         return view.requestFocus();
     }
 
-    /** The week as columns side by side; null while there is none. */
-    View week() {
+    /** What the card starts on. */
+    View today;
+
+    /**
+     * The week as columns side by side under the place; null while there is none. OK on today opens its hours.
+     * @param places OK on the place
+     * @param back   gets what Back does first: closing the hours, or null
+     */
+    View week(Runnable places, java.util.function.Consumer<Runnable> back) {
         Bundle now = latest;
         String[] days = now == null ? null : now.getStringArray("days");
         if (days == null) return null;
-        int[] codes = now.getIntArray("codes"), highs = now.getIntArray("highs"), lows = now.getIntArray("lows"), rain = now.getIntArray("rain");
+        int[] codes = now.getIntArray("codes"), highs = now.getIntArray("highs"), lows = now.getIntArray("lows"), rain = now.getIntArray("rain").clone();
+        rain[0] = today(now);
         Locale locale = context.getResources().getConfiguration().getLocales().get(0);
         String[] names = context.getResources().getStringArray(R.array.weather_names);
         light = DockGlass.light();
         int ink = ink(), soft = light ? 0xCC101828 : 0xD9FFFFFF;
+        LinearLayout whole = new LinearLayout(context);
+        whole.setOrientation(LinearLayout.VERTICAL);
+        whole.addView(heading(now, ink, locale, places));
         LinearLayout week = new LinearLayout(context);
         week.setBaselineAligned(false);
         week.setPadding(dp(6), 0, dp(6), dp(2));
@@ -176,42 +241,141 @@ final class WeatherCapsule {
             LinearLayout day = new LinearLayout(context);
             day.setOrientation(LinearLayout.VERTICAL);
             day.setGravity(Gravity.CENTER_HORIZONTAL);
-            day.setPadding(0, dp(8), 0, dp(8));
-            if (i == 0) day.setBackground(SettingsStyle.shape(context, light ? 0x40FFFFFF : 0x24FFFFFF, SettingsStyle.CARD, 0));
+            day.setPadding(0, dp(5), 0, dp(5));
+            if (i == 0) {
+                day.setBackground(SettingsStyle.shape(context, light ? 0x40FFFFFF : 0x24FFFFFF, SettingsStyle.CARD, 0));
+                day.setId(R.id.weatherToday);
+                day.setFocusable(true);
+                day.setDefaultFocusHighlightEnabled(false);
+                today = day;
+            }
             java.time.LocalDate date = java.time.LocalDate.parse(days[i]);
-            word(day, i == 0 ? context.getString(R.string.weather_today) : date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, locale), 15, ink, 0);
+            word(day, i == 0 ? context.getString(R.string.weather_today) + " ›" : date.getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, locale), 15, ink, 0);
             boolean known = codes[i] != Integer.MIN_VALUE;
             android.widget.ImageView sky = new android.widget.ImageView(context);
             if (known) sky.setImageResource(icon(kind(codes[i]), true));
             sky.setSelected(light);   // the icon keeps its colours, in the tone for light glass
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(30), dp(30));
-            size.topMargin = dp(6);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(28), dp(28));
+            size.topMargin = dp(3);
             day.addView(sky, size);
             word(day, known ? names[kind(codes[i])] : "", 12, soft, 2);
-            word(day, degrees(highs[i]), 18, ink, 4);
-            word(day, degrees(lows[i]), 14, soft, 0);
-            word(day, context.getString(R.string.weather_rain, rain[i] == Integer.MIN_VALUE ? "–" : rain[i] + "%"), 12, light ? 0xFF0A4A8F : 0xFFB5DEFF, 4);
+            android.text.SpannableString both = new android.text.SpannableString(degrees(highs[i]) + "  " + degrees(lows[i]));
+            int low = degrees(highs[i]).length() + 2;
+            both.setSpan(new android.text.style.RelativeSizeSpan(.78f), low, both.length(), 0);
+            both.setSpan(new android.text.style.ForegroundColorSpan(soft), low, both.length(), 0);
+            word(day, both, 18, ink, 2);
+            word(day, context.getString(R.string.weather_rain, rain[i] == Integer.MIN_VALUE ? "–" : rain[i] + "%"), 12, light ? 0xFF0A4A8F : 0xFFB5DEFF, 2);
             week.addView(day, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        return week;
+        whole.addView(week);
+        android.widget.FrameLayout page = new android.widget.FrameLayout(context);
+        page.addView(whole);
+        boolean moving = Config.load(context).animations && android.animation.ValueAnimator.areAnimatorsEnabled();
+        new FocusGlide(context, page, whole, moving, SettingsStyle.CARD, ink);
+        View hours = hours(now, ink, soft);
+        if (hours == null) return page;
+        hours.setVisibility(View.GONE);
+        whole.addView(hours);
+        today.setOnClickListener(view -> {
+            boolean open = hours.getVisibility() != View.VISIBLE;
+            hours.setVisibility(open ? View.VISIBLE : View.GONE);
+            back.accept(open ? view::performClick : null);
+            if (!open || !moving) return;
+            hours.setAlpha(0);
+            hours.animate().alpha(1).setDuration(SettingsStyle.MOVE_MS).setInterpolator(SettingsStyle.CURVE).start();
+        });
+        return page;
     }
+
+    /** The place, which opens the list of places, and the notices beside it. */
+    private View heading(Bundle now, int ink, Locale locale, Runnable places) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        String where = now.getString("name");
+        TextView place = SettingsStyle.text(context, (where == null ? context.getString(R.string.place_automatic) : where) + "  ›", 15, ink);
+        place.setId(R.id.weatherPlace);
+        place.setGravity(Gravity.CENTER);
+        place.setPadding(dp(12), 0, dp(12), 0);
+        place.setFocusable(true);
+        place.setDefaultFocusHighlightEnabled(false);
+        place.setOnClickListener(view -> places.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(30));
+        params.setMargins(dp(6), 0, dp(4), dp(6));
+        row.addView(place, params);
+        java.util.List<String> lines = alerts(now, java.time.format.DateTimeFormatter.ofPattern(context.getString(R.string.weather_until), locale));
+        String[] closure = now.getStringArray("closure");
+        if (closure != null) lines.add(0, closure[1]);
+        String week = context.getString(R.string.weather_week), notice = String.join(" · ", lines);
+        android.text.SpannableString words = new android.text.SpannableString(notice.isEmpty() ? week : week + "   " + notice);
+        words.setSpan(new android.text.style.ForegroundColorSpan(light ? NOTICE_DARK : NOTICE), week.length(), words.length(), 0);
+        TextView text = SettingsStyle.text(context, "", 14, ink);
+        text.setText(words);
+        params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMargins(0, 0, dp(12), dp(6));
+        row.addView(text, params);
+        if (!light) for (TextView one : new TextView[]{place, text}) GlassClock.shade(one, 4, 0x80000000);
+        return row;
+    }
+
+    /** The chance of rain for the next twelve hours, from the one that is running; null when the helper app is an older one. */
+    private View hours(Bundle now, int ink, int soft) {
+        String[] times = now.getStringArray("hours");
+        int[] rain = now.getIntArray("hourRain");
+        if (times == null || rain == null) return null;
+        int first = first(times, here(now));
+        LinearLayout row = new LinearLayout(context);
+        row.setBaselineAligned(false);
+        row.setPadding(dp(6), dp(6), dp(6), dp(2));
+        for (int i = first; i < Math.min(first + HOURS, times.length); i++) {
+            LinearLayout hour = new LinearLayout(context);
+            hour.setOrientation(LinearLayout.VERTICAL);
+            word(hour, context.getString(R.string.weather_hour, java.time.LocalDateTime.parse(times[i]).getHour()), 12, i == first ? ink : soft, 0);
+            word(hour, rain[i] == Integer.MIN_VALUE ? "–" : rain[i] + "%", 12, light ? 0xFF0A4A8F : 0xFFB5DEFF, 0);
+            row.addView(hour, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        return row.getChildCount() == 0 ? null : row;
+    }
+
+    private static java.time.LocalDateTime here(Bundle now) {
+        return java.time.LocalDateTime.ofEpochSecond(System.currentTimeMillis() / 1000, 0, java.time.ZoneOffset.ofTotalSeconds(now.getInt("offset")));
+    }
+
+    /** What is left of today: rain that fell before breakfast is no reason for an umbrella in the evening. */
+    private static int today(Bundle now) {
+        String[] times = now.getStringArray("hours");
+        int[] rain = now.getIntArray("hourRain"), days = now.getIntArray("rain");
+        int whole = days == null || days.length == 0 ? Integer.MIN_VALUE : days[0];
+        return times == null || rain == null ? whole : rest(times, rain, here(now), whole);
+    }
+
+    /** The highest chance from the running hour to midnight; {@code otherwise} when the forecast has none of them. */
+    static int rest(String[] times, int[] rain, java.time.LocalDateTime now, int otherwise) {
+        int most = Integer.MIN_VALUE;
+        for (int i = first(times, now); i < times.length && times[i].startsWith(now.toLocalDate().toString()); i++) most = Math.max(most, rain[i]);
+        return most == Integer.MIN_VALUE ? otherwise : most;
+    }
+
+    /** The hour that is running at the place; the number of times when all are over. */
+    static int first(String[] times, java.time.LocalDateTime now) {
+        int first = 0;
+        while (first < times.length && !java.time.LocalDateTime.parse(times[first]).plusHours(1).isAfter(now)) first++;
+        return first;
+    }
+
+    private static final int NOTICE = 0xFFFFD27A, NOTICE_DARK = 0xFF8A4B00;
 
     /** The card's glass is as light as the dock's, so over a bright picture its words are dark. */
     private boolean light;
 
     int ink() { return light ? 0xFF101828 : 0xFFFFFFFF; }
 
-    /** Where the week is for. */
-    String title() {
-        String where = latest == null ? null : latest.getString("name");
-        String week = context.getString(R.string.weather_week);
-        return (where == null ? week : where + " · " + week) + " · " + context.getString(R.string.weather_change);
-    }
-
     private static String degrees(int value) { return value == Integer.MIN_VALUE ? "–" : value + "°"; }
 
-    private void word(LinearLayout column, String text, float size, int color, float above) {
-        TextView word = SettingsStyle.text(context, text, size, color);
+    private void word(LinearLayout column, CharSequence text, float size, int color, float above) {
+        TextView word = SettingsStyle.text(context, "", size, color);
+        word.setText(text);
+        word.setIncludeFontPadding(false);
+        if (Build.VERSION.SDK_INT >= 28) word.setFallbackLineSpacing(false);   // some TVs give Chinese words much taller lines
         word.setGravity(Gravity.CENTER);
         word.setSingleLine(true);
         if (!light) GlassClock.shade(word, 4, 0x80000000);
@@ -239,6 +403,35 @@ final class WeatherCapsule {
         }
         int near = nearest(spots, latitude, longitude);
         return near < 0 ? null : names[near];
+    }
+
+    /** The county of Taiwan a place is in, or null abroad: then nobody is asked for notices. */
+    private String county(String place) {
+        String[] spots = java.util.Arrays.copyOf(context.getResources().getStringArray(R.array.place_spots), COUNTIES.length);
+        SharedPreferences saved = context.getSharedPreferences("weather", Context.MODE_PRIVATE);
+        if (saved.getString(CHOSEN, null) != null) {
+            int chosen = java.util.Arrays.asList(spots).indexOf(place);
+            return chosen < 0 ? null : COUNTIES[chosen];
+        }
+        String known = saved.getString("county", "");
+        if (known.startsWith(place + "|")) return known.length() == place.length() + 1 ? null : known.substring(place.length() + 1);
+        String[] at = place.split(",");
+        double latitude = Double.parseDouble(at[0]), longitude = Double.parseDouble(at[1]);
+        if (android.location.Geocoder.isPresent()) {
+            try {
+                java.util.List<android.location.Address> found = new android.location.Geocoder(context, Locale.TAIWAN).getFromLocation(latitude, longitude, 1);
+                if (found != null && !found.isEmpty()) {
+                    String area = "TW".equals(found.get(0).getCountryCode()) ? found.get(0).getAdminArea() : "";
+                    int index = area == null ? -1 : java.util.Arrays.asList(COUNTIES).indexOf(area.replace('台', '臺'));
+                    if (index >= 0 || "".equals(area)) {
+                        saved.edit().putString("county", place + "|" + (index < 0 ? "" : COUNTIES[index])).apply();
+                        return index < 0 ? null : COUNTIES[index];
+                    }
+                }
+            } catch (java.io.IOException | RuntimeException offline) { /* asked again with the next weather */ }
+        }
+        int near = nearest(spots, latitude, longitude);
+        return near < 0 ? null : COUNTIES[near];
     }
 
     /** A city; in Taiwan that is the larger of the two areas an address has. */

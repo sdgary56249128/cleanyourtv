@@ -176,42 +176,32 @@ final class GlassMenu {
         focus(start);
     }
 
-    /** A card at this place on the screen with something to read, whose pages turn in place: {@link #read} and {@link #list}. */
-    void show(View anchor, View content, int x, int y, int ink, Runnable ok) {
+    /**
+     * A card at this place on the screen whose pages turn in place: {@link #read} and {@link #page}. Its first page has
+     * a heading of its own; {@code first} gets the focus.
+     */
+    void show(View anchor, View content, View first, int x, int y, int ink) {
         this.ink = ink;
         heading.setTextColor(ink);
+        heading.setVisibility(View.GONE);
         if (ink == 0xFFFFFFFF) GlassClock.shade(heading, 4, 0x80000000);
         panel.setBackground(new DockGlass(home, panel));
-        panel.setDefaultFocusHighlightEnabled(false);
         body = new FrameLayout(home);
         panel.addView(body, 1);
-        panel.setFocusable(true);
-        keys(ok);
         body.addView(content);
         whole.setPivotX(0);
         small();
         popup.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, x, y);
         rise();
-        panel.requestFocus();
+        first.requestFocus();
     }
 
-    /** Something to read: any arrow key or Back closes the card, OK runs {@code ok}. */
-    private void keys(Runnable ok) {
-        panel.setOnKeyListener((view, code, event) -> {
-            if (code != android.view.KeyEvent.KEYCODE_ENTER && (code < android.view.KeyEvent.KEYCODE_DPAD_UP || code > android.view.KeyEvent.KEYCODE_DPAD_CENTER)) return false;
-            if (!panel.isFocused() || event.getAction() != android.view.KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return true;
-            if (code == android.view.KeyEvent.KEYCODE_ENTER || code == android.view.KeyEvent.KEYCODE_DPAD_CENTER) ok.run(); else dismiss();
-            return true;
-        });
-    }
-
-    /** Back to something to read. */
-    void read(String title, View content) {
-        heading.setText(title);
+    /** Back to the first page. */
+    void read(View content, View first) {
+        heading.setVisibility(View.GONE);
         back = null;
-        panel.setFocusable(true);
-        panel.requestFocus();
-        turn(content, -1);
+        body.getLayoutParams().height = -2;   // another place may have more to say than the one before
+        turn(content, -1, first::requestFocus);
     }
 
     /** Starts a page of rows in the open card; {@link #turn(boolean)} shows it. */
@@ -231,17 +221,18 @@ final class GlassMenu {
         page.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         // Inside the page, so that it slides along.
         new FocusGlide(home, page, scroll, moving, SettingsStyle.LINE, ink);
-        if (body.getLayoutParams().height < 0) body.getLayoutParams().height = body.getHeight();
-        turn(page, back ? -1 : 1);
+        if (body.getLayoutParams().height < 0) {
+            heading.measure(0, 0);   // it comes back now, out of the same height
+            body.getLayoutParams().height = Math.max(body.getHeight() - heading.getMeasuredHeight(), dp(44 * 3.5f));
+        }
+        heading.setVisibility(View.VISIBLE);
+        turn(page, back ? -1 : 1, () -> focus(start));
     }
 
-    private void turn(View next, int side) {
+    private void turn(View next, int side, Runnable focus) {
         View old = body.getChildAt(0);
         body.addView(next, new FrameLayout.LayoutParams(-1, -1));
-        if (next instanceof FrameLayout) {
-            focus(start);   // before the old page goes, or the focus would look for another place
-            panel.setFocusable(false);
-        }
+        focus.run();   // before the old page goes, or the focus would look for another place
         if (old != null) body.removeView(old);
         if (!moving) return;
         next.setAlpha(0);

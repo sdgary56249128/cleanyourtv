@@ -19,4 +19,6 @@
     <item type="id" name="personalIdleChoice" />
     <item type="id" name="idleScreen" />
     <item type="id" name="personalDriftChoice" />
+    <item type="id" name="weatherPlace" />
+    <item type="id" name="weatherToday" />
 </resources>

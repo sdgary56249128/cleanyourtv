@@ -36,7 +36,7 @@ cd personal/sony-video-home
 ./gradlew --no-daemon --no-watch-fs --max-workers=2 testReleaseUnitTest lintRelease assembleRelease
 ```
 
-輸出為 `app/build/outputs/apk/release/app-release.apk`，套件 `com.gathin.tvhome`，versionName 5.10-sony，versionCode 54。用同一台電腦的 debug 簽章，可直接覆蓋舊版並保留設定。
+輸出為 `app/build/outputs/apk/release/app-release.apk`，套件 `com.gathin.tvhome`，versionName 5.11-sony，versionCode 55。用同一台電腦的 debug 簽章，可直接覆蓋舊版並保留設定。
 
 ## 驗證
 

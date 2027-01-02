@@ -27,6 +27,8 @@ public class FontSettingsActivity extends Activity {
     private static final int PICK_THEME = 71;
     /** By then the outline has all but arrived; building a page earlier would make it stumble on the way. */
     private static final int SETTLE_MS = 240;
+    /** The other pages are built once the page has been still for this long, one by one. */
+    private static final int AHEAD_MS = 600, NEXT_MS = 120;
     /** How far a new page rises, and a list slides in from the side. */
     private static final int RISE = 14, SIDE = 28;
     private static final int[] NAV_IDS = {R.id.settingsNavLook, R.id.settingsNavClock, R.id.settingsNavWallpaper,
@@ -41,6 +43,10 @@ public class FontSettingsActivity extends Activity {
     private TextView heading, hint;
     private ScrollView scroll;
     private LinearLayout rows;
+    private Stack stack;
+    /** Each category's rows once built; null makes the page be built again with what is true now. */
+    private final LinearLayout[] pages = new LinearLayout[NAV_IDS.length];
+    private final Runnable ahead = this::buildAhead;
     private int page = -1;
     private Runnable settled;
     /** Set while a picker or a message covers the page: the row to return to. */
@@ -95,7 +101,9 @@ public class FontSettingsActivity extends Activity {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setFocusable(false);
         rows = column();
-        scroll.addView(rows);
+        stack = new Stack(this);
+        stack.addView(rows);
+        scroll.addView(stack, new FrameLayout.LayoutParams(-1, -2));
         // The sheet is as tall as its rows until they fill the page; then it scrolls.
         // Its margin keeps the rows clear of the round corners, which would cost a clip on every frame.
         FrameLayout space = new FrameLayout(this), glass = new FrameLayout(this);
@@ -122,6 +130,7 @@ public class FontSettingsActivity extends Activity {
         getWindow().setBackgroundDrawable(null);   // the page covers it
         nav[0].requestFocus();
         show(0);
+        nav[0].postDelayed(ahead, AHEAD_MS);
         if (!moving) return;
         // The page arrives as one piece.
         rows.animate().cancel();
@@ -136,6 +145,8 @@ public class FontSettingsActivity extends Activity {
 
     /** Up and Down stay in the list: past its ends, Android would pick a category beside it and switch the page. */
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        nav[0].removeCallbacks(ahead);   // not while something moves
+        nav[0].postDelayed(ahead, AHEAD_MS);
         boolean down = event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN;
         if (event.getAction() == KeyEvent.ACTION_DOWN && (down || event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP)
                 && rows.hasFocus()) {
@@ -143,6 +154,11 @@ public class FontSettingsActivity extends Activity {
             if (down ? row == rowCount() - 1 : row == 0) return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override protected void onDestroy() {
+        nav[0].removeCallbacks(ahead);
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
@@ -154,6 +170,12 @@ public class FontSettingsActivity extends Activity {
     /** Another screen may have changed what a row here shows. */
     @Override protected void onRestart() {
         super.onRestart();
+        for (int i = 0; i < pages.length; i++) {
+            if (i == page || pages[i] == null) continue;
+            stack.removeView(pages[i]);
+            pages[i] = null;
+        }
+        nav[0].postDelayed(ahead, AHEAD_MS);
         if (returnRow >= 0) return;
         int row = focusedRow();
         if (row >= 0) reopen(row);
@@ -192,8 +214,31 @@ public class FontSettingsActivity extends Activity {
         page = index;
         returnRow = -1;
         mark();
-        clear(getString(NAV_LABELS[index]), back ? -SIDE : 0, back ? 0 : RISE);
+        if (pages[index] == null) build(index);
+        put(pages[index], getString(NAV_LABELS[index]), back ? -SIDE : 0, back ? 0 : RISE);
         heading.setVisibility(View.INVISIBLE);   // the category on the left names the page; the space keeps both sheets level
+    }
+
+    /** One page that is not there yet, between two keys; the next one a moment later. */
+    private void buildAhead() {
+        for (int i = 0; i < pages.length; i++) {
+            if (pages[i] != null || i == page) continue;
+            build(i);
+            pages[i].setVisibility(View.INVISIBLE);   // measured and in place, so showing it later only draws it
+            stack.addView(pages[i]);
+            nav[0].postDelayed(ahead, NEXT_MS);
+            return;
+        }
+    }
+
+    private void build(int index) {
+        LinearLayout shown = rows;
+        rows = pages[index] = column();
+        fill(index);
+        rows = shown;
+    }
+
+    private void fill(int index) {
         Config config = Config.load(this);
         if (index == 0) look(config);
         else if (index == 1) clock(config);
@@ -448,19 +493,30 @@ public class FontSettingsActivity extends Activity {
 
     void cover(String title) {
         if (returnRow < 0) returnRow = Math.max(0, focusedRow());   // one opened from another returns to the page's row
-        clear(title, SIDE, 0);
+        pages[page] = null;   // what is picked here changes a row of it
+        put(column(), title, SIDE, 0);
     }
 
     /** @param x,y where the new rows come from, in dp */
-    private void clear(String title, int x, int y) {
+    private void put(LinearLayout next, String title, int x, int y) {
         heading.setText(title);
         heading.setVisibility(View.VISIBLE);
         rebuilding = true;
-        rows.removeAllViews();
+        rows.animate().cancel();
+        LinearLayout old = rows;
+        rows = next;
+        next.setVisibility(View.VISIBLE);
+        if (next.getParent() == null) stack.addView(next);
+        if (java.util.Arrays.asList(pages).contains(old)) { if (old != next) old.setVisibility(View.INVISIBLE); }
+        else if (old != next) stack.removeView(old);
+        stack.requestLayout();
         rebuilding = false;
         scroll.scrollTo(0, 0);
         hint.setText(R.string.settings_hint);
         rows.animate().cancel();
+        rows.setAlpha(1);
+        rows.setTranslationX(0);
+        rows.setTranslationY(0);
         if (!moving) return;
         rows.setAlpha(0);
         rows.setTranslationX(dp(x));
@@ -471,6 +527,7 @@ public class FontSettingsActivity extends Activity {
 
     void reopen(int row) {
         int current = page;
+        pages[page] = null;
         page = -1;
         show(current);
         focusRow(row);
@@ -616,6 +673,26 @@ public class FontSettingsActivity extends Activity {
             return false;
         });
         return row;
+    }
+
+    /** All built pages over each other, as tall as the one that shows. */
+    private final class Stack extends ViewGroup {
+        Stack(android.content.Context context) { super(context); }
+
+        @Override protected void onMeasure(int width, int height) {
+            int wide = MeasureSpec.getSize(width);
+            for (int i = 0; i < getChildCount(); i++) {
+                getChildAt(i).measure(MeasureSpec.makeMeasureSpec(wide, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            }
+            setMeasuredDimension(wide, rows.getMeasuredHeight());
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                child.layout(0, 0, child.getMeasuredWidth(), child.getMeasuredHeight());
+            }
+        }
     }
 
     // ---- helpers -----------------------------------------------------------------------------------

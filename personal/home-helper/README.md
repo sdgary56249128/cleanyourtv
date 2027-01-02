@@ -6,6 +6,10 @@
 
 首頁傳來約一公里精度的座標，小幫手向 [Open-Meteo](https://open-meteo.com/) 查詢，結果保留 30 分鐘。查詢失敗時沿用上一筆，超過三小時首頁就不顯示。開關與地點在「桌面設定 → 時鐘」。
 
+天氣地點是台灣的縣市時，另外查詢中央氣象署的天氣特報（經 `alerts.ncdr.nat.gov.tw`）和人事行政總處的停班停課公告（`www.dgpa.gov.tw`），都不需要金鑰，只送出一般的網頁請求，不帶地點。
+
+停班停課公告的解析改自[琉璃 Launcher](https://github.com/candy999/liuli-launcher) 的 `Leave` 類別，Copyright (c) 2026 candy999 and Liuli Launcher contributors，MIT 授權，全文在 [LICENSE-liuli.txt](LICENSE-liuli.txt)。
+
 ## 手機傳檔
 
 「桌面設定 → 桌布 → 手機傳檔」顯示 QR Code。手機在同一個 Wi-Fi 掃描後，在瀏覽器選檔傳送，不需要安裝 App。

@@ -44,8 +44,10 @@
     <string name="settings_transfer">手機傳檔</string>
     <string name="settings_transfer_help">掃 QR Code 傳照片、影片和 APK</string>
     <string name="settings_weather">天氣</string>
-    <string name="settings_weather_help">顯示在首頁時鐘下方 · 資料來源 Open-Meteo.com</string>
+    <string name="settings_weather_help">顯示在首頁時鐘下方 · 資料來源 Open-Meteo.com、中央氣象署、人事行政總處</string>
     <string name="weather_today">今天</string>
+    <string name="weather_hour">%1$d時</string>
+    <string name="weather_until">\'至\' M/d HH:mm</string>
     <string name="weather_week">一週天氣</string>
     <string name="weather_rain">降雨 %1$s</string>
     <string name="weather_line">%1$d° %2$s</string>
@@ -88,5 +90,4 @@
     <string name="remote_input_key">輸入</string>
     <string-array name="settings_opacity_levels"><item>透明</item><item>標準</item><item>不透明</item></string-array>
     <string name="rotation_none">不輪播</string>
-    <string name="weather_change">按確定換城市</string>
 </resources>

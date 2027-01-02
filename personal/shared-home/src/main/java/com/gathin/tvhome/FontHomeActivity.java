@@ -353,7 +353,7 @@ public final class FontHomeActivity extends MainActivity {
     }
 
     private void openWeek() {
-        View week = weather.week();
+        View week = week();
         if (week == null) return;
         closeMenu();
         // The free part of the page: right of the clock, between the buttons and the dock.
@@ -367,9 +367,11 @@ public final class FontHomeActivity extends MainActivity {
         }
         bar.getLocationOnScreen(at);
         int x = left, y = at[1] + bar.getHeight() + SettingsStyle.dp(this, 8);
-        menu = new GlassMenu(this, weather.title(), at[0] + bar.getWidth() - left);
-        menu.show(weather.view(), week, x, y, weather.ink(), () -> pickRegion(false));
+        menu = new GlassMenu(this, "", at[0] + bar.getWidth() - left);
+        menu.show(weather.view(), week, weather.today, x, y, weather.ink());
     }
+
+    private View week() { return weather.week(() -> pickRegion(false), back -> menu.back = back); }
 
     /** The weather's place without a way through the settings: a region, then its cities, in the same card; Back goes one page back. */
     private void pickRegion(boolean back) {
@@ -409,8 +411,8 @@ public final class FontHomeActivity extends MainActivity {
     }
 
     private void backToWeek() {
-        View week = weather.week();
-        if (week == null) menu.close(); else menu.read(weather.title(), week);
+        View week = week();
+        if (week == null) menu.close(); else menu.read(week, weather.today);
     }
 
     /** The chosen place in the list, or -1 for automatic. */
